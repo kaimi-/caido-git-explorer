@@ -14,6 +14,7 @@ import { reactive, ref } from "vue";
 import type { AuthTemplate, Config, FetchLog } from "shared";
 
 import { decodeText, isBinary } from "@/git/bytes";
+import { computeDiff, type DiffResult } from "@/git/diffModel";
 import type { CommitInfo, ConnectInfo, ObjectFormat, TreeEntry } from "@/git/engine";
 import { createZip, type ZipEntry } from "@/git/zip";
 
@@ -30,6 +31,15 @@ import {
 
 export type Availability = "available" | "unavailable" | "cached" | "not-retrieved";
 export type NodeSource = "commit" | "index";
+
+/** A rendered two-revision diff of one path, or an error while producing it. */
+export type DiffState = {
+  path: string;
+  oidA: string;
+  oidB: string;
+  result: DiffResult | null;
+  error: string | null;
+};
 
 export type TreeNode = {
   name: string;
@@ -96,10 +106,11 @@ export type StoreEngine = {
   readCommit(oid: string): Promise<{ tree: string }>;
   readTag(oid: string): Promise<{ object: string; type: string }>;
   log(ref: string, depth: number): Promise<CommitInfo[]>;
+  fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
   readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
   readTree(oid: string): Promise<TreeEntry[]>;
-  readBlob(oid: string): Promise<Uint8Array>;
+  readBlob(oid: string, filepath?: string): Promise<Uint8Array>;
 };
 
 /** Connects a repo (obtaining its repoId + engine) and clears its cache. */
@@ -137,8 +148,14 @@ export function createRepoStore(backend: RepoBackend) {
   const metadata = ref<MetadataEntry[]>([]);
   /** True when the tree was reconstructed from `.git/index` (no commit). */
   const reconstructedFromIndex = ref(false);
+  /** Per-file revision history (the commits that touched `fileHistoryPath`). */
+  const fileHistory = ref<CommitInfo[]>([]);
+  const fileHistoryPath = ref<string | null>(null);
+  /** The current two-revision diff, if any. */
+  const diff = ref<DiffState | null>(null);
 
   const HISTORY_PAGE = 50;
+  const FILE_HISTORY_DEPTH = 50;
   let historyDepth = 0;
 
   let engine: StoreEngine | null = null;
@@ -280,6 +297,9 @@ export function createRepoStore(backend: RepoBackend) {
     historyDepth = 0;
     metadata.value = [];
     reconstructedFromIndex.value = false;
+    fileHistory.value = [];
+    fileHistoryPath.value = null;
+    diff.value = null;
     connection.value = { status: "disconnected" };
   }
 
@@ -358,6 +378,9 @@ export function createRepoStore(backend: RepoBackend) {
     history.value = [];
     historyDone.value = false;
     historyDepth = 0;
+    fileHistory.value = [];
+    fileHistoryPath.value = null;
+    diff.value = null;
     try {
       const treeOid = await treeOfRef(engine, ref);
       rootTreeOid = treeOid;
@@ -394,6 +417,50 @@ export function createRepoStore(backend: RepoBackend) {
     const commits = await engine.log(currentRef.value, historyDepth);
     history.value = commits;
     historyDone.value = commits.length < historyDepth;
+  }
+
+  /** Load the revision history for one path (the commits that touched it). */
+  async function loadFileHistory(path: string): Promise<void> {
+    if (!engine || !currentRef.value) return;
+    activeContext = null;
+    fileHistoryPath.value = path;
+    diff.value = null;
+    try {
+      fileHistory.value = await engine.fileHistory(currentRef.value, path, FILE_HISTORY_DEPTH);
+    } catch {
+      fileHistory.value = [];
+    }
+  }
+
+  function clearFileHistory(): void {
+    fileHistoryPath.value = null;
+    fileHistory.value = [];
+    diff.value = null;
+  }
+
+  /** Diff a path between two commits, fetching exactly those two blobs. */
+  async function showDiff(path: string, oidA: string, oidB: string): Promise<void> {
+    if (!engine) return;
+    diff.value = { path, oidA, oidB, result: null, error: null };
+    try {
+      activeContext = { oid: oidA, objectType: "blob", logicalPath: path };
+      const a = await engine.readBlob(oidA, path);
+      activeContext = { oid: oidB, objectType: "blob", logicalPath: path };
+      const b = await engine.readBlob(oidB, path);
+      diff.value = { path, oidA, oidB, result: computeDiff(a, b), error: null };
+    } catch (e) {
+      diff.value = {
+        path,
+        oidA,
+        oidB,
+        result: null,
+        error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
+
+  function clearDiff(): void {
+    diff.value = null;
   }
 
   /** Fetch and decode the raw git metadata files (spec §7). */
@@ -467,6 +534,9 @@ export function createRepoStore(backend: RepoBackend) {
     historyDone,
     metadata,
     reconstructedFromIndex,
+    fileHistory,
+    fileHistoryPath,
+    diff,
     // actions
     connect,
     disconnect,
@@ -478,6 +548,10 @@ export function createRepoStore(backend: RepoBackend) {
     logFetch,
     loadHistory,
     loadMoreHistory,
+    loadFileHistory,
+    clearFileHistory,
+    showDiff,
+    clearDiff,
     loadMetadata,
     collectExportFiles,
     buildExportZip,

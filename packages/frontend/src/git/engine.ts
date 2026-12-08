@@ -64,6 +64,8 @@ export type Engine = {
   readTag(oid: string): Promise<{ object: string; type: string }>;
   /** Walk commit history from `ref`, newest first, stopping after `depth`. */
   log(ref: string, depth: number): Promise<CommitInfo[]>;
+  /** Commits (newest first, up to `depth`) in which `filepath` changed. */
+  fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
   /** Read the staged files from `.git/index` (path + blob oid). Used to
@@ -189,6 +191,21 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
       // isomorphic-git stops after `depth` commits — a bounded, lazy walk that
       // reads only the commit objects it returns (no trees/blobs).
       const entries = await log({ fs, gitdir, ref, depth, cache });
+      return entries.map(({ oid, commit }) => ({
+        oid,
+        tree: commit.tree,
+        parents: commit.parent,
+        author: commit.author,
+        committer: commit.committer,
+        message: commit.message,
+      }));
+    },
+
+    async fileHistory(ref, filepath, depth) {
+      // isomorphic-git returns only commits where `filepath` changed. It reads
+      // commit objects and the trees along that one path (never blobs, never a
+      // recursive tree walk) — bounded by `depth`.
+      const entries = await log({ fs, gitdir, ref, filepath, depth, force: true, cache });
       return entries.map(({ oid, commit }) => ({
         oid,
         tree: commit.tree,

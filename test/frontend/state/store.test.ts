@@ -24,6 +24,10 @@ function fakeEngine() {
   const blobs: Record<string, Uint8Array> = {
     bread: enc("# readme\n"),
     bindex: enc("export const x = 1;\n"),
+    // Two revisions of README.md, keyed by their commit oid (the fake resolves
+    // readBlob(commitOid, path) straight to the blob, as the real engine would).
+    cA: enc("line1\nline2\n"),
+    cB: enc("line1\nline2\nline3\n"),
   };
   const treeReads: string[] = [];
   const blobReads: string[] = [];
@@ -49,11 +53,22 @@ function fakeEngine() {
       if (!t) throw new Error(`no tree ${oid}`);
       return t;
     },
-    async readBlob(oid: string) {
+    async readBlob(oid: string, _filepath?: string) {
       blobReads.push(oid);
       const b = blobs[oid];
       if (!b) throw new Error(`object ${oid} unavailable`);
       return b;
+    },
+    async fileHistory(_ref: string, _filepath: string, depth: number) {
+      const commits = ["cB", "cA"].map((oid) => ({
+        oid,
+        tree: "troot",
+        parents: [] as string[],
+        author: { name: "A", email: "a@x", timestamp: 1, timezoneOffset: 0 },
+        committer: { name: "A", email: "a@x", timestamp: 1, timezoneOffset: 0 },
+        message: `touch ${oid}`,
+      }));
+      return commits.slice(0, depth);
     },
     async log(_ref: string, depth: number) {
       const commits = [
@@ -328,6 +343,32 @@ describe("repo store", () => {
     expect(store.tree.get("TAGGED.md")).toBeDefined();
     expect(store.tree.get("README.md")).toBeUndefined();
     expect(blobReads).toHaveLength(0);
+  });
+
+  it("loads a file's revision history and diffs two revisions", async () => {
+    const { engine, blobReads } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    await store.loadFileHistory("README.md");
+    expect(store.fileHistoryPath.value).toBe("README.md");
+    expect(store.fileHistory.value.map((c) => c.oid)).toEqual(["cB", "cA"]);
+    expect(blobReads).toHaveLength(0); // listing history fetches no blobs
+
+    await store.showDiff("README.md", "cA", "cB");
+    const d = store.diff.value!;
+    expect(d.error).toBeNull();
+    expect(d.result).not.toBeNull();
+    expect(blobReads).toEqual(["cA", "cB"]); // exactly the two revisions
+    if (d.result && !d.result.binary) {
+      expect(d.result.rows.some((r) => r.type === "add" && r.text === "line3")).toBe(true);
+    }
+
+    store.clearDiff();
+    expect(store.diff.value).toBeNull();
+    store.clearFileHistory();
+    expect(store.fileHistoryPath.value).toBeNull();
   });
 
   it("reports a SHA-256 repository as unsupported without crashing", async () => {

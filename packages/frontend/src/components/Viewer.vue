@@ -6,6 +6,7 @@ import { computed, ref, watch } from "vue";
 import { decodeText, isBinary } from "@/git/bytes";
 import type { RepoStore } from "@/state/repo";
 
+import FileHistoryDialog from "./FileHistoryDialog.vue";
 import HexView from "./HexView.vue";
 import SourceView from "./SourceView.vue";
 import { shortOid } from "./toolbarModel";
@@ -42,6 +43,7 @@ watch(
 );
 
 const json = computed(() => prettyJson(text.value));
+const historyOpen = ref(false);
 const oidShort = computed(() => shortOid(file.value?.oid ?? null));
 const sourceLabel = computed(() => (file.value?.source === "index" ? "from index" : "from commit"));
 const language = computed(() => languageFor(file.value?.path ?? ""));
@@ -108,6 +110,15 @@ const viewLabel: Record<ViewMode, string> = {
         />
         <span class="flex-1" />
         <Button
+          label="History"
+          icon="fas fa-clock-rotate-left"
+          size="small"
+          text
+          severity="secondary"
+          :disabled="file.source === 'index'"
+          @click="historyOpen = true"
+        />
+        <Button
           v-if="mode === 'source' || mode === 'raw' || mode === 'json'"
           :label="wrap ? 'No wrap' : 'Wrap'"
           icon="fas fa-text-width"
@@ -167,5 +178,7 @@ const viewLabel: Record<ViewMode, string> = {
     >
       Select a file to view its contents.
     </div>
+
+    <FileHistoryDialog v-model:visible="historyOpen" :store="store" :path="file?.path ?? null" />
   </div>
 </template>
