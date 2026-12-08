@@ -6,6 +6,7 @@
  */
 import {
   currentBranch,
+  log,
   readBlob,
   readCommit,
   readTree,
@@ -53,6 +54,10 @@ export type Engine = {
   listRefs(): Promise<RefList>;
   resolveRef(ref: string): Promise<string>;
   readCommit(oid: string): Promise<CommitInfo>;
+  /** Walk commit history from `ref`, newest first, stopping after `depth`. */
+  log(ref: string, depth: number): Promise<CommitInfo[]>;
+  /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
+  readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
   readTree(oid: string, filepath?: string): Promise<TreeEntry[]>;
   readBlob(oid: string, filepath?: string): Promise<Uint8Array>;
 };
@@ -142,6 +147,25 @@ export function createEngine(fetcher: GitFetcher): Engine {
         committer: commit.committer,
         message: commit.message,
       };
+    },
+
+    async log(ref, depth) {
+      // isomorphic-git stops after `depth` commits — a bounded, lazy walk that
+      // reads only the commit objects it returns (no trees/blobs).
+      const entries = await log({ fs, gitdir, ref, depth, cache });
+      return entries.map(({ oid, commit }) => ({
+        oid,
+        tree: commit.tree,
+        parents: commit.parent,
+        author: commit.author,
+        committer: commit.committer,
+        message: commit.message,
+      }));
+    },
+
+    async readGitFile(path) {
+      const r = await fetcher(path);
+      return { bytes: r.bytes, status: r.status };
     },
 
     async readTree(oid, filepath) {

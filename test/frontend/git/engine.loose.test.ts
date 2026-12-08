@@ -94,4 +94,17 @@ describe("engine over a loose repository", () => {
     const paths = server.requests().map((r) => r.path);
     expect(paths).toEqual([looseObjectRequestPath(readme.oid)]);
   });
+
+  it("readGitFile returns raw metadata bytes, or null status for a missing file", async () => {
+    const head = await engine.readGitFile(".git/HEAD");
+    expect(head.status).toBe(200);
+    expect(new TextDecoder().decode(head.bytes!)).toMatch(/^ref: refs\/heads\/main/);
+
+    const config = await engine.readGitFile(".git/config");
+    expect(new TextDecoder().decode(config.bytes!)).toContain("[core]");
+
+    const missing = await engine.readGitFile(".git/nope");
+    expect(missing.bytes).toBeNull();
+    expect(missing.status).toBe(404);
+  });
 });

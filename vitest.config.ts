@@ -5,6 +5,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
+      // Frontend path alias (mirrors the frontend vite/tsconfig `@/` → src).
+      "@": fileURLToPath(new URL("./packages/frontend/src", import.meta.url)),
       // `caido:utils` is a Caido-runtime virtual module; stub it so backend
       // modules that import RequestSpec can be unit-tested headlessly.
       "caido:utils": fileURLToPath(

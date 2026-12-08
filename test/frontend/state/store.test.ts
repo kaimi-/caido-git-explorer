@@ -52,6 +52,28 @@ function fakeEngine() {
       if (!b) throw new Error(`object ${oid} unavailable`);
       return b;
     },
+    async log(_ref: string, depth: number) {
+      const commits = [
+        {
+          oid: "c1",
+          tree: "troot",
+          parents: [] as string[],
+          author: { name: "A", email: "a@x", timestamp: 1, timezoneOffset: 0 },
+          committer: { name: "A", email: "a@x", timestamp: 1, timezoneOffset: 0 },
+          message: "init",
+        },
+      ];
+      return commits.slice(0, depth);
+    },
+    async readGitFile(path: string) {
+      const files: Record<string, Uint8Array> = {
+        ".git/HEAD": enc("ref: refs/heads/main\n"),
+        ".git/config": enc("[core]\n\tbare = false\n"),
+        ".git/index": Uint8Array.from([0x44, 0x49, 0x00, 0x52]),
+      };
+      const b = files[path];
+      return b ? { bytes: b, status: 200 } : { bytes: null, status: 404 };
+    },
   };
   return { engine, treeReads, blobReads };
 }
@@ -179,5 +201,46 @@ describe("repo store", () => {
     expect(row.objectType).toBe("blob");
     expect(row.oid).toBe("bread");
     expect(row.logicalPath).toBe("README.md");
+  });
+
+  it("loadHistory populates the commit list", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+    await store.loadHistory();
+    expect(store.history.value).toHaveLength(1);
+    expect(store.history.value[0]!.message).toBe("init");
+    expect(store.historyDone.value).toBe(true);
+  });
+
+  it("loadMetadata decodes text files and parses config", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+    await store.loadMetadata();
+
+    const byPath = Object.fromEntries(store.metadata.value.map((m) => [m.path, m]));
+    expect(byPath[".git/HEAD"]!.text).toMatch(/^ref:/);
+    expect(byPath[".git/config"]!.config?.[0]!.name).toBe("core");
+    expect(byPath[".git/index"]!.binary).toBe(true);
+    expect(byPath[".git/description"]!.status).toBe("unavailable");
+  });
+
+  it("export collects the whole tree and zips available files, skipping failures", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    const { files } = await store.collectExportFiles();
+    expect(files.map((f) => f.path)).toEqual(["README.md", "src/index.ts", "src/bad"]);
+
+    const result = await store.buildExportZip(files);
+    expect(result.included).toBe(2); // README.md + src/index.ts
+    expect(result.skipped).toEqual(["src/bad"]); // bbad has no blob
+    expect(result.zip[0]).toBe(0x50); // 'P' — valid zip
+    expect(result.zip[1]).toBe(0x4b); // 'K'
   });
 });
