@@ -233,13 +233,25 @@ export async function readPackedRaw(
   oid: string,
   cfg: { maxObjectBytes?: number } = {},
 ): Promise<RawPackObject> {
-  const maxObjectBytes = cfg.maxObjectBytes ?? DEFAULT_MAX_OBJECT_BYTES;
   const hit = idx.byOid(oid);
   if (!hit) throw framingError(`oid ${oid} not present in pack ${packName}`);
-  const entry = idx.ordered().find((e) => e.offset === hit.offset);
+  return readPackedRawAt(fetcher, packName, idx, hit.offset, cfg);
+}
+
+/** As `readPackedRaw`, but addressing the object by its byte offset in the pack
+ * (used to resolve an OFS_DELTA base, which is located by offset, not oid). */
+export async function readPackedRawAt(
+  fetcher: GitFetcher,
+  packName: string,
+  idx: ParsedIdx,
+  offset: number,
+  cfg: { maxObjectBytes?: number } = {},
+): Promise<RawPackObject> {
+  const maxObjectBytes = cfg.maxObjectBytes ?? DEFAULT_MAX_OBJECT_BYTES;
+  const entry = idx.ordered().find((e) => e.offset === offset);
   const nextOffset = entry?.nextOffset;
 
-  const window = await readPackWindow(fetcher, packName, hit.offset, nextOffset);
+  const window = await readPackWindow(fetcher, packName, offset, nextOffset);
   const header = parseObjectHeader(window);
   if (header.size > maxObjectBytes) {
     throw framingError(`packed object declares ${header.size} bytes, over cap ${maxObjectBytes}`);
@@ -250,7 +262,7 @@ export async function readPackedRaw(
     const ofs = readOfsVarint(window, header.headerLen);
     const deltaDeflated = window.subarray(header.headerLen + ofs.len);
     const data = await inflate(deltaDeflated);
-    return { baseRef: { kind: "ofs", value: hit.offset - ofs.value }, data };
+    return { baseRef: { kind: "ofs", value: offset - ofs.value }, data };
   }
   if (header.type === 7) {
     // REF_DELTA: a 20-byte base oid, then the deflated delta stream.

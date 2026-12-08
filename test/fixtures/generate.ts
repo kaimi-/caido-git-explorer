@@ -106,6 +106,27 @@ export async function generateFixtures(root: string): Promise<void> {
     updateServerInfo(dir);
   }
 
+  // delta — large, progressively-edited files repacked aggressively so git
+  // actually emits OFS_DELTA chains (tiny repos never delta). Exercises the
+  // real git delta encoding against the ranged reader + resolver.
+  {
+    const dir = join(root, "delta");
+    initRepo(dir);
+    let body = "";
+    for (let line = 0; line < 400; line++) body += `line ${line}: the quick brown fox\n`;
+    write(dir, "big.txt", body);
+    git(dir, ["add", "-A"]);
+    git(dir, ["commit", "-q", "-m", "base big file"]);
+    for (let rev = 0; rev < 6; rev++) {
+      body = `revision ${rev} header\n` + body + `appended tail for revision ${rev}\n`;
+      write(dir, "big.txt", body);
+      git(dir, ["add", "-A"]);
+      git(dir, ["commit", "-q", "-m", `edit ${rev}`]);
+    }
+    git(dir, ["repack", "-adfq", "--window=50", "--depth=50"]);
+    updateServerInfo(dir);
+  }
+
   // mixed — a pack plus an extra loose commit
   {
     const dir = join(root, "mixed");
