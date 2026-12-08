@@ -36,7 +36,7 @@ export async function probeHead(
     return ok({
       status: res.status,
       headers: res.headers,
-      b64: res.body.length > 0 ? bytesToB64(res.body) : null,
+      b64: res.bytes.length > 0 ? bytesToB64(res.bytes) : null,
     });
   } catch (e) {
     return err(e instanceof Error ? e.message : String(e));
@@ -57,7 +57,7 @@ export async function fetchGitPath(
 ): Promise<Result<FetchResult>> {
   try {
     const res = await sendRaw(sdk, resolveUrl(baseUrl, path), auth, range);
-    return ok(toFetchResult(res.status, res.body, res.fromRange));
+    return ok(toFetchResult(res.status, res.bytes, res.status === 206));
   } catch (e) {
     return err(e instanceof Error ? e.message : String(e));
   }
