@@ -23,8 +23,10 @@
  * Refresh uses after a target's pack may have changed, so stale offsets are
  * never applied to a new pack.
  */
+import { inflateCapped } from "./bytes";
 import type { GitFetcher } from "./fetcher";
 import type { PromiseFs } from "./httpFs";
+import { MAX_OBJECT_BYTES } from "./limits";
 import {
   parseIdx,
   readPackedRaw,
@@ -90,12 +92,8 @@ function normalize(path: string): string {
   return path.replace(/^\.\//, "");
 }
 
-async function inflateZlib(deflated: Uint8Array): Promise<Uint8Array> {
-  const body = new Response(deflated).body!;
-  const out = await new Response(
-    body.pipeThrough(new DecompressionStream("deflate")),
-  ).arrayBuffer();
-  return new Uint8Array(out);
+function inflateZlib(deflated: Uint8Array): Promise<Uint8Array> {
+  return inflateCapped(deflated, MAX_OBJECT_BYTES, "deflate");
 }
 
 async function deflateZlib(raw: Uint8Array): Promise<Uint8Array> {

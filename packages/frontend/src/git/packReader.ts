@@ -10,6 +10,7 @@
  * Phase 6. Uses only web-standard APIs (DataView, DecompressionStream,
  * crypto.subtle) so it behaves identically in the Caido frontend and in tests.
  */
+import { inflateCapped } from "./bytes";
 import type { GitFetcher } from "./fetcher";
 
 export type PackObjectType = "commit" | "tree" | "blob" | "tag";
@@ -155,14 +156,9 @@ function parseObjectHeader(buf: Uint8Array): {
   return { type, size, headerLen: i };
 }
 
-/** Inflate a zlib stream (web DecompressionStream, identical in browser/Node). */
-async function inflate(deflated: Uint8Array): Promise<Uint8Array> {
-  const body = new Response(deflated).body;
-  if (!body) throw framingError("cannot create inflate stream");
-  const out = await new Response(
-    body.pipeThrough(new DecompressionStream("deflate")),
-  ).arrayBuffer();
-  return new Uint8Array(out);
+/** Inflate a zlib stream with an output cap (decompression-bomb guard). */
+function inflate(deflated: Uint8Array, cap = DEFAULT_MAX_OBJECT_BYTES): Promise<Uint8Array> {
+  return inflateCapped(deflated, cap, "deflate");
 }
 
 /** Compute the Git object id: SHA-1 of `"<type> <size>\0" + content`. */
@@ -261,19 +257,19 @@ export async function readPackedRawAt(
     // OFS_DELTA: a base-offset varint, then the deflated delta stream.
     const ofs = readOfsVarint(window, header.headerLen);
     const deltaDeflated = window.subarray(header.headerLen + ofs.len);
-    const data = await inflate(deltaDeflated);
+    const data = await inflate(deltaDeflated, maxObjectBytes);
     return { baseRef: { kind: "ofs", value: offset - ofs.value }, data };
   }
   if (header.type === 7) {
     // REF_DELTA: a 20-byte base oid, then the deflated delta stream.
     const baseOid = toHex(window, header.headerLen, 20);
     const deltaDeflated = window.subarray(header.headerLen + 20);
-    const data = await inflate(deltaDeflated);
+    const data = await inflate(deltaDeflated, maxObjectBytes);
     return { baseRef: { kind: "ref", value: baseOid }, data };
   }
 
   if (!TYPE_NAMES[header.type]) throw framingError(`unknown pack object type ${header.type}`);
-  const data = await inflate(window.subarray(header.headerLen));
+  const data = await inflate(window.subarray(header.headerLen), maxObjectBytes);
   if (data.length !== header.size) {
     throw framingError(`inflated size ${data.length} != declared ${header.size}`);
   }
