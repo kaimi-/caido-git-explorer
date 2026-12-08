@@ -98,7 +98,17 @@ export function createTransport(send: RawSend, _cfg: TransportCfg) {
     };
   }
 
-  return { fetchPath };
+  /**
+   * Does the server honor a Range request for `path` (answer 206)? Used to
+   * decide between the ranged pack reader and the whole-pack fallback. A single
+   * one-byte probe; many servers lie in `Accept-Ranges`, so we test for real.
+   */
+  async function probeRange(baseUrl: string, path: string): Promise<boolean> {
+    const r = await fetchPath(baseUrl, path, { range: [0, 0] });
+    return r.fromRange;
+  }
+
+  return { fetchPath, probeRange };
 }
 
 /**
