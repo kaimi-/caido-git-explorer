@@ -11,7 +11,7 @@ export default defineConfig({
     "Interactively browse exposed .git/ directories over HTTP(S) by lazily fetching, decompressing and decoding Git objects on demand. For authorized security assessments only.",
   version: "0.1.0",
   author: {
-    name: "Kaimi",
+    name: "Sergey Belov (Kaimi)",
     email: "sergey@belov.expert",
     url: "https://github.com/kaimi-/caido-git-explorer",
   },
