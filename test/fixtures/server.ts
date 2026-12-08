@@ -37,6 +37,8 @@ export type ServerOpts = {
   omitContentLength?: (urlPath: string) => boolean;
   /** Fixed listen port (default 0 = ephemeral). Used by the dev serve helper. */
   port?: number;
+  /** Delay every response by this many ms (models a slow server, for cancellation tests). */
+  delayMs?: number;
 };
 
 export type RequestRecord = {
@@ -106,8 +108,12 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
 
     const finish = (status: number, headers: Record<string, string>, body?: Buffer) => {
       rec.status = status;
-      res.writeHead(status, headers);
-      res.end(body);
+      const write = () => {
+        res.writeHead(status, headers);
+        res.end(body);
+      };
+      if (opts.delayMs && opts.delayMs > 0) setTimeout(write, opts.delayMs);
+      else write();
     };
 
     // Auth gate
