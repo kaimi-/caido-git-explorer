@@ -96,6 +96,7 @@ export type StoreEngine = {
   readCommit(oid: string): Promise<{ tree: string }>;
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
+  readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
   readTree(oid: string): Promise<TreeEntry[]>;
   readBlob(oid: string): Promise<Uint8Array>;
 };
@@ -133,6 +134,8 @@ export function createRepoStore(backend: RepoBackend) {
   const history = ref<CommitInfo[]>([]);
   const historyDone = ref(false);
   const metadata = ref<MetadataEntry[]>([]);
+  /** True when the tree was reconstructed from `.git/index` (no commit). */
+  const reconstructedFromIndex = ref(false);
 
   const HISTORY_PAGE = 50;
   let historyDepth = 0;
@@ -157,13 +160,67 @@ export function createRepoStore(backend: RepoBackend) {
   /** Resolve a ref to its root tree and populate the top-level nodes only. */
   async function loadRoot(e: StoreEngine, info: ConnectInfo, ref: string): Promise<void> {
     tree.clear();
-    const headOid = info.headOid ?? (await e.resolveRef(ref));
-    const commit = await e.readCommit(headOid);
-    rootTreeOid = commit.tree;
-    const entries = await e.readTree(commit.tree);
-    for (const entry of entries) {
-      const node = makeNode("", entry, "commit");
-      tree.set(node.path, node);
+    reconstructedFromIndex.value = false;
+    try {
+      const headOid = info.headOid ?? (await e.resolveRef(ref));
+      const commit = await e.readCommit(headOid);
+      rootTreeOid = commit.tree;
+      const entries = await e.readTree(commit.tree);
+      for (const entry of entries) {
+        const node = makeNode("", entry, "commit");
+        tree.set(node.path, node);
+      }
+    } catch (commitErr) {
+      // No resolvable HEAD commit/tree (e.g. commits deleted). Reconstruct the
+      // working tree from `.git/index` so the repo is still browseable.
+      let idx: { path: string; oid: string; mode: string }[] = [];
+      try {
+        idx = await e.readIndexEntries();
+      } catch {
+        throw commitErr; // no commit and no index — surface the original failure
+      }
+      if (idx.length === 0) throw commitErr;
+      buildIndexTree(idx);
+      rootTreeOid = null;
+      reconstructedFromIndex.value = true;
+    }
+  }
+
+  /** Populate the tree Map from flat index paths, tagging nodes source=index.
+   * The whole directory structure comes from the single index read; blobs are
+   * still fetched lazily when a file is opened. */
+  function buildIndexTree(entries: { path: string; oid: string }[]): void {
+    const seenDirs = new Set<string>();
+    for (const { path, oid } of entries) {
+      const parts = path.split("/");
+      let prefix = "";
+      for (let i = 0; i < parts.length - 1; i++) {
+        const name = parts[i]!;
+        const dirPath = prefix ? `${prefix}/${name}` : name;
+        if (!seenDirs.has(dirPath)) {
+          seenDirs.add(dirPath);
+          tree.set(dirPath, {
+            name,
+            path: dirPath,
+            type: "tree",
+            oid: "",
+            childrenLoaded: true,
+            availability: "available",
+            source: "index",
+          });
+        }
+        prefix = dirPath;
+      }
+      const name = parts[parts.length - 1]!;
+      tree.set(path, {
+        name,
+        path,
+        type: "blob",
+        oid,
+        childrenLoaded: false,
+        availability: "not-retrieved",
+        source: "index",
+      });
     }
   }
 
@@ -176,6 +233,7 @@ export function createRepoStore(backend: RepoBackend) {
     historyDone.value = false;
     historyDepth = 0;
     metadata.value = [];
+    reconstructedFromIndex.value = false;
     try {
       const connected = await backend.connect(baseUrl, auth);
       engine = connected.engine;
@@ -214,6 +272,7 @@ export function createRepoStore(backend: RepoBackend) {
     historyDone.value = false;
     historyDepth = 0;
     metadata.value = [];
+    reconstructedFromIndex.value = false;
     connection.value = { status: "disconnected" };
   }
 
@@ -380,6 +439,7 @@ export function createRepoStore(backend: RepoBackend) {
     history,
     historyDone,
     metadata,
+    reconstructedFromIndex,
     // actions
     connect,
     disconnect,

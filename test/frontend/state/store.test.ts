@@ -65,6 +65,9 @@ function fakeEngine() {
       ];
       return commits.slice(0, depth);
     },
+    async readIndexEntries() {
+      return [];
+    },
     async readGitFile(path: string) {
       const files: Record<string, Uint8Array> = {
         ".git/HEAD": enc("ref: refs/heads/main\n"),
@@ -242,5 +245,49 @@ describe("repo store", () => {
     expect(result.skipped).toEqual(["src/bad"]); // bbad has no blob
     expect(result.zip[0]).toBe(0x50); // 'P' — valid zip
     expect(result.zip[1]).toBe(0x4b); // 'K'
+  });
+
+  it("reconstructs the tree from the index when no commit resolves", async () => {
+    const { engine } = fakeEngine();
+    // Simulate a repo whose commit/tree objects are gone but index + blobs remain.
+    const idxEngine: StoreEngine = {
+      ...engine,
+      async connect(): Promise<ConnectInfo> {
+        return { headRef: null, headOid: null, objectFormat: "sha1" };
+      },
+      async resolveRef() {
+        throw new Error("no refs");
+      },
+      async readCommit() {
+        throw new Error("commit object missing");
+      },
+      async readIndexEntries() {
+        return [
+          { path: "README.md", oid: "bread", mode: "100644" },
+          { path: "src/index.ts", oid: "bindex", mode: "100644" },
+        ];
+      },
+      async readBlob(oid: string) {
+        if (oid === "bread") return enc("# readme\n");
+        if (oid === "bindex") return enc("export const x = 1;\n");
+        throw new Error(`unavailable ${oid}`);
+      },
+    };
+    const { backend } = fakeBackend(idxEngine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    expect(store.connection.value.status).toBe("connected");
+    expect(store.reconstructedFromIndex.value).toBe(true);
+    // Root shows README.md (blob) and src (synthesized dir), both source=index.
+    expect(store.tree.get("README.md")?.source).toBe("index");
+    expect(store.tree.get("src")?.type).toBe("tree");
+    expect(store.tree.get("src")?.source).toBe("index");
+    expect(store.tree.get("src/index.ts")?.source).toBe("index");
+
+    // Opening a reconstructed file fetches its blob and shows it.
+    await store.openPath("README.md");
+    expect(store.openFile.value?.source).toBe("index");
+    expect(new TextDecoder().decode(store.openFile.value!.bytes!)).toBe("# readme\n");
   });
 });

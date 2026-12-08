@@ -15,6 +15,7 @@ import {
 
 import { bootstrapRefs, synthesizeReaddir } from "./discovery";
 import type { GitFetcher } from "./fetcher";
+import { parseGitIndex } from "./gitIndex";
 import { createHttpFs } from "./httpFs";
 import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
 
@@ -51,6 +52,8 @@ export type TreeEntry = {
 
 export type RefList = { branches: string[]; tags: string[]; head: string | null };
 
+export type IndexEntry = { path: string; oid: string; mode: string };
+
 export type Engine = {
   connect(): Promise<ConnectInfo>;
   listRefs(): Promise<RefList>;
@@ -60,6 +63,9 @@ export type Engine = {
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
+  /** Read the staged files from `.git/index` (path + blob oid). Used to
+   * reconstruct a working tree when no commit/tree is resolvable. */
+  readIndexEntries(): Promise<IndexEntry[]>;
   readTree(oid: string, filepath?: string): Promise<TreeEntry[]>;
   readBlob(oid: string, filepath?: string): Promise<Uint8Array>;
 };
@@ -188,6 +194,13 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
     async readGitFile(path) {
       const r = await fetcher(path);
       return { bytes: r.bytes, status: r.status };
+    },
+
+    async readIndexEntries() {
+      // One lazy fetch of `.git/index`, parsed directly (no walker).
+      const r = await fetcher(".git/index");
+      if (!r.bytes) return [];
+      return parseGitIndex(r.bytes);
     },
 
     async readTree(oid, filepath) {

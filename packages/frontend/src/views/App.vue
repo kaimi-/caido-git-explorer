@@ -80,6 +80,14 @@ onUnmounted(() => subscription?.stop());
         :disabled="store.connection.value.status !== 'connected'"
         @click="setView('metadata')"
       />
+      <span
+        v-if="store.reconstructedFromIndex.value"
+        class="px-2 py-0.5 rounded"
+        style="background: rgba(208, 166, 64, 0.2); color: #d0a640"
+        title="No commit was resolvable; the tree was reconstructed from .git/index"
+      >
+        <i class="fas fa-triangle-exclamation" /> Reconstructed from index
+      </span>
       <span class="flex-1" />
       <ExportDialog :store="store" />
     </div>
