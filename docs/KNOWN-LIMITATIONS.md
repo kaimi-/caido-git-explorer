@@ -24,6 +24,15 @@
 - **File-history depth boundary.** `isomorphic-git`'s path-filtered `log`
   returns one extra commit at the walk boundary (depth+1); file-history paging
   may show one commit beyond the nominal page size. Cosmetic.
+- **Reflog recovery is tip-labeled, not reachability-proven.** Recovered
+  commits are marked "historical" when they don't equal a *current* ref/HEAD
+  tip; this is a cheap, lazy signal, not a full-graph reachability proof (which
+  would read the whole commit graph). A commit reachable from a tip's ancestry
+  but not itself a tip is labeled historical (conservative). Reflog mining
+  reads `logs/HEAD` and `logs/refs/heads/*`; other `logs/refs/**` (e.g.
+  remotes) aren't enumerated. There is no commit-level tree diff between two
+  reflog entries yet — you can browse each recovered commit and diff individual
+  files.
 - **Submodules.** `commit` (gitlink) tree entries are shown but not traversed;
   submodule contents live in a different repository.
 - **Annotated-tag chains.** Tags are peeled to their target commit; unusual

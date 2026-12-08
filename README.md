@@ -36,6 +36,10 @@ right — so you can start exploring a repository without dumping the whole thin
 - **History & diff.** Lazy commit history, branch/tag/commit switching
   (annotated tags are peeled to their commit), per-file revision history and a
   two-revision line diff (binary revisions report "binary differs").
+- **Reflog recovery.** Mines `logs/HEAD` (and branch logs) to surface commits
+  the ancestry walk can't reach — reset/rebased/amended/force-pushed work that
+  is unreachable from any current ref. Each recovered commit is labeled
+  live/historical and can be browsed.
 - **Metadata viewer.** `HEAD`, `config`, `index`, `packed-refs`,
   `description`, `info/refs`, `logs/HEAD` with decoded/structured and raw
   representations.

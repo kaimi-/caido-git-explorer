@@ -86,6 +86,13 @@ function fakeEngine() {
     async readIndexEntries() {
       return [];
     },
+    async readReflog(logPath: string) {
+      if (logPath !== "logs/HEAD") return [];
+      return [
+        { oldOid: "0".repeat(40), newOid: "a".repeat(40), name: "A", email: "a@x", timestamp: 1, timezone: "+0000", message: "commit: first" },
+        { oldOid: "a".repeat(40), newOid: "c1", name: "A", email: "a@x", timestamp: 2, timezone: "+0000", message: "commit: second" },
+      ];
+    },
     async readGitFile(path: string) {
       const files: Record<string, Uint8Array> = {
         ".git/HEAD": enc("ref: refs/heads/main\n"),
@@ -387,6 +394,23 @@ describe("repo store", () => {
     );
     expect(res.included).toBe(1); // only the first blob fits under 10 bytes
     expect(res.truncated).toBe(true);
+  });
+
+  it("mines the reflog and labels recovered oids live vs historical", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    await store.loadReflog();
+    // Entries newest-first by timestamp.
+    expect(store.reflog.value.map((r) => r.newOid)).toEqual(["c1", "a".repeat(40)]);
+    // Distinct non-zero oids newest-first; c1 is the current tip (live), a* only
+    // appears in the reflog (historical / likely dangling).
+    const rec = store.recovered.value;
+    expect(rec.map((r) => r.oid)).toEqual(["c1", "a".repeat(40)]);
+    expect(rec.find((r) => r.oid === "c1")!.live).toBe(true);
+    expect(rec.find((r) => r.oid === "a".repeat(40))!.live).toBe(false);
   });
 
   it("reports a SHA-256 repository as unsupported without crashing", async () => {

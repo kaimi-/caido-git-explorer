@@ -17,6 +17,7 @@ import {
 import { bootstrapRefs, synthesizeReaddir } from "./discovery";
 import type { GitFetcher } from "./fetcher";
 import { parseGitIndex } from "./gitIndex";
+import { parseReflog, type ReflogEntry } from "./reflog";
 import { createHttpFs } from "./httpFs";
 import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
 
@@ -68,6 +69,8 @@ export type Engine = {
   fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
+  /** Parse a reflog file (e.g. `logs/HEAD`); empty when absent. */
+  readReflog(logPath: string): Promise<ReflogEntry[]>;
   /** Read the staged files from `.git/index` (path + blob oid). Used to
    * reconstruct a working tree when no commit/tree is resolvable. */
   readIndexEntries(): Promise<IndexEntry[]>;
@@ -219,6 +222,12 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
     async readGitFile(path) {
       const r = await fetcher(path);
       return { bytes: r.bytes, status: r.status };
+    },
+
+    async readReflog(logPath) {
+      const r = await fetcher(`.git/${logPath}`);
+      if (!r.bytes) return [];
+      return parseReflog(new TextDecoder().decode(r.bytes));
     },
 
     async readIndexEntries() {

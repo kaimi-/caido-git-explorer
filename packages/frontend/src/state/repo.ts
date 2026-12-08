@@ -16,6 +16,7 @@ import type { AuthTemplate, Config, FetchLog } from "shared";
 import { decodeText, isBinary } from "@/git/bytes";
 import { computeDiff, type DiffResult } from "@/git/diffModel";
 import type { CommitInfo, ConnectInfo, ObjectFormat, TreeEntry } from "@/git/engine";
+import { collectRecovered, type RecoveredOid, type ReflogEntry } from "@/git/reflog";
 import { createZip, type ZipEntry } from "@/git/zip";
 
 import {
@@ -31,6 +32,9 @@ import {
 
 export type Availability = "available" | "unavailable" | "cached" | "not-retrieved";
 export type NodeSource = "commit" | "index";
+
+/** A reflog entry tagged with the log file it came from. */
+export type ReflogRow = ReflogEntry & { source: string };
 
 /** A rendered two-revision diff of one path, or an error while producing it. */
 export type DiffState = {
@@ -109,6 +113,7 @@ export type StoreEngine = {
   readTag(oid: string): Promise<{ object: string; type: string }>;
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
+  readReflog(logPath: string): Promise<ReflogEntry[]>;
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
   readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
   readTree(oid: string): Promise<TreeEntry[]>;
@@ -157,6 +162,9 @@ export function createRepoStore(backend: RepoBackend) {
   const diff = ref<DiffState | null>(null);
   /** The auth template in use, exposed so integrations can reuse credentials. */
   const authTemplate = ref<AuthTemplate | undefined>(undefined);
+  /** Reflog entries (newest-first) and the distinct commits they recover. */
+  const reflog = ref<ReflogRow[]>([]);
+  const recovered = ref<RecoveredOid[]>([]);
 
   const HISTORY_PAGE = 50;
   const FILE_HISTORY_DEPTH = 50;
@@ -306,6 +314,8 @@ export function createRepoStore(backend: RepoBackend) {
     fileHistoryPath.value = null;
     diff.value = null;
     authTemplate.value = undefined;
+    reflog.value = [];
+    recovered.value = [];
     connection.value = { status: "disconnected" };
   }
 
@@ -423,6 +433,44 @@ export function createRepoStore(backend: RepoBackend) {
     const commits = await engine.log(currentRef.value, historyDepth);
     history.value = commits;
     historyDone.value = commits.length < historyDepth;
+  }
+
+  /**
+   * Mine the reflog(s) to recover commits the ancestry walk can't reach.
+   * Reads `logs/HEAD` plus each known branch's log, labels every distinct
+   * commit oid live (a current ref/HEAD tip) or historical (reflog-only — a
+   * likely-dangling recovery candidate). Lazy: run only on demand, and it
+   * never computes full-graph reachability.
+   */
+  async function loadReflog(): Promise<void> {
+    if (!engine) return;
+    activeContext = null;
+    const paths = ["logs/HEAD", ...refs.value.branches.map((b) => `logs/refs/heads/${b}`)];
+    const all: ReflogRow[] = [];
+    for (const p of paths) {
+      try {
+        for (const e of await engine.readReflog(p)) all.push({ ...e, source: p });
+      } catch {
+        /* a missing/unreadable log is skipped — partial repos stay useful */
+      }
+    }
+    // Live tips: the current HEAD oid plus every resolvable branch/tag tip.
+    const tips = new Set<string>();
+    if (repo.value?.headOid) tips.add(repo.value.headOid);
+    const refNames = [
+      ...refs.value.branches.map((b) => `refs/heads/${b}`),
+      ...refs.value.tags.map((t) => `refs/tags/${t}`),
+    ];
+    for (const name of refNames) {
+      try {
+        tips.add(await engine.resolveRef(name));
+      } catch {
+        /* unresolvable ref — skip */
+      }
+    }
+    const ascending = [...all].sort((a, b) => a.timestamp - b.timestamp);
+    recovered.value = collectRecovered(ascending, tips);
+    reflog.value = [...all].sort((a, b) => b.timestamp - a.timestamp); // newest-first
   }
 
   /** Load the revision history for one path (the commits that touched it). */
@@ -555,6 +603,8 @@ export function createRepoStore(backend: RepoBackend) {
     fileHistoryPath,
     diff,
     authTemplate,
+    reflog,
+    recovered,
     // actions
     connect,
     disconnect,
@@ -566,6 +616,7 @@ export function createRepoStore(backend: RepoBackend) {
     logFetch,
     loadHistory,
     loadMoreHistory,
+    loadReflog,
     loadFileHistory,
     clearFileHistory,
     showDiff,

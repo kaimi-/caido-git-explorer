@@ -65,6 +65,7 @@ describe("viewer injection safety", () => {
       "components/SourceView.vue",
       "components/DiffView.vue",
       "components/FileHistoryDialog.vue",
+      "components/History.vue",
     ]) {
       const text = src(file);
       expect(text).not.toMatch(/v-html/);
