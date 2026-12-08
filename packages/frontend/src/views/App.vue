@@ -31,6 +31,19 @@ const view = ref<View>("explorer");
 const showLog = ref(true);
 const showDiag = ref(false);
 
+/**
+ * Explorer splitter. Caido's Classic preset draws a transparent gutter with a
+ * short floating grip, which reads as a stray line between these flat panels.
+ * Draw a full-height divider instead (brighter on hover, like a VS Code sash)
+ * and hide the grip, keeping it focusable so keyboard resizing still works.
+ * `mergeProps` adds these classes to the preset's instead of replacing them.
+ */
+const splitterPt = {
+  gutter: { class: "border-l border-line-default hover:border-line-strong" },
+  gutterHandle: { class: "opacity-0 focus-visible:opacity-100" },
+};
+const splitterPtOptions = { mergeProps: true };
+
 function setView(v: View): void {
   view.value = v;
 }
@@ -115,6 +128,8 @@ onUnmounted(() => subscription?.stop());
         v-if="view === 'explorer'"
         :gutter-size="6"
         class="h-full border-none"
+        :pt="splitterPt"
+        :pt-options="splitterPtOptions"
       >
         <SplitterPanel :size="32" :min-size="15" class="min-w-0">
           <Tree :store="store" />
