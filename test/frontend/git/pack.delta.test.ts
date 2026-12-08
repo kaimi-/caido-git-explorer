@@ -81,8 +81,8 @@ function synthSources(
     },
   };
   return {
-    packForOid: (oid) => (oid in byOid ? pack : null),
-    readLoose: async (oid) => loose[oid] ?? null,
+    packForOid: (oid) => (oid in byOid ? pack : undefined),
+    readLoose: async (oid) => loose[oid],
     maxDeltaDepth,
   };
 }
@@ -181,8 +181,8 @@ describe("resolvePacked (synthetic edge cases)", () => {
       },
     };
     const sources: ObjectSources = {
-      packForOid: (oid) => (oid === "tx" ? packA : oid === "by" ? packB : null),
-      readLoose: async () => null,
+      packForOid: (oid) => (oid === "tx" ? packA : oid === "by" ? packB : undefined),
+      readLoose: async () => undefined,
       maxDeltaDepth: 10,
     };
     const r = await resolvePacked(sources, "tx");
@@ -242,7 +242,7 @@ function serverFetcher(base: string): GitFetcher {
     if (range) headers["Range"] = `bytes=${range[0]}-${range[1]}`;
     const res = await fetch(`${base}/${path}`, { headers });
     if (res.status === 404 || res.status === 401) {
-      return { bytes: null, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return {
@@ -281,8 +281,8 @@ describe("resolvePacked (real fixtures, every object == git cat-file)", () => {
           readRawAt: (off) => readPackedRawAt(fetcher, packName, idx, off),
         };
         const sources: ObjectSources = {
-          packForOid: (oid) => (idx.byOid(oid) ? pack : null),
-          readLoose: async () => null,
+          packForOid: (oid) => (idx.byOid(oid) ? pack : undefined),
+          readLoose: async () => undefined,
           maxDeltaDepth: 50,
         };
 

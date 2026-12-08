@@ -34,7 +34,7 @@ describe("transport guards", () => {
     const s = await serve({ root: join(root, "loose"), htmlCatchAll: true });
     const r = await transport.fetchPath(s.url, ".git/objects/zz/not-real");
     expect(r.notAnObject).toBe(true);
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(r.status).toBe(200); // the masquerade's own status
   });
 
@@ -54,7 +54,7 @@ describe("transport guards", () => {
     const s = await serve({ root: join(root, "loose"), redirectCrossOrigin: "/.git" });
     const r = await transport.fetchPath(s.url, ".git/HEAD");
     expect(r.notAnObject).toBe(true);
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(s.otherRequests()).toHaveLength(0);
   });
 

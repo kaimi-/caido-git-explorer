@@ -65,8 +65,8 @@ export type OrderedPackEntry = PackIndexEntry & {
 export type ParsedIdx = {
   /** The 20-byte pack SHA-1 (hex) recorded in the idx trailer. */
   packChecksum: string;
-  /** Locate an object's offset by oid, or null if absent. */
-  byOid(oid: string): { offset: number } | null;
+  /** Locate an object's offset by oid, or undefined if absent. */
+  byOid(oid: string): { offset: number } | undefined;
   /** All entries in idx (oid-sorted) order. */
   entries(): PackIndexEntry[];
   /** Entries sorted by pack offset, each carrying the following offset. */
@@ -111,7 +111,7 @@ export function parseIdx(idx: Uint8Array): ParsedIdx {
   // The idx ends with packChecksum (20) then the idx's own checksum (20).
   const packChecksum = toHex(idx, idx.length - 40, 20);
 
-  let orderedCache: OrderedPackEntry[] | null = null;
+  let orderedCache: OrderedPackEntry[] | undefined;
   const ordered = (): OrderedPackEntry[] => {
     if (!orderedCache) {
       const sorted = [...entries].sort((a, b) => a.offset - b.offset);
@@ -127,7 +127,7 @@ export function parseIdx(idx: Uint8Array): ParsedIdx {
     packChecksum,
     byOid: (oid) => {
       const offset = index.get(oid);
-      return offset === undefined ? null : { offset };
+      return offset === undefined ? undefined : { offset };
     },
     entries: () => entries,
     ordered,

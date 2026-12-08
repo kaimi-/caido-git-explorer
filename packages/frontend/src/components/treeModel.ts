@@ -58,7 +58,7 @@ export function flatten(
   filter: string,
 ): FlatRow[] {
   const f = filter.trim();
-  let keep: Set<string> | null = null;
+  let keep: Set<string> | undefined;
   if (f) {
     keep = new Set();
     for (const node of tree.values()) {
@@ -132,18 +132,19 @@ export function fileIcon(node: {
   return EXT_ICON[ext] ?? "fas fa-file";
 }
 
-export type Badge = { label: string; color: string };
+/** `cls` is a Caido colour-token utility, so it follows the light/dark theme. */
+export type Badge = { label: string; cls: string };
 
-/** Badge (label + color) for an availability state. */
+/** Badge (label + token colour class) for an availability state. */
 export function availabilityBadge(a: Availability): Badge {
   switch (a) {
     case "available":
-      return { label: "available", color: "#3fae5a" };
+      return { label: "available", cls: "text-fg-success" };
     case "cached":
-      return { label: "cached", color: "#4a90d9" };
+      return { label: "cached", cls: "text-fg-info" };
     case "unavailable":
-      return { label: "unavailable", color: "#d9534f" };
+      return { label: "unavailable", cls: "text-fg-danger" };
     default:
-      return { label: "not retrieved", color: "#9aa0a6" };
+      return { label: "not retrieved", cls: "text-fg-muted" };
   }
 }

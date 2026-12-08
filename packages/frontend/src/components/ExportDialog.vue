@@ -13,15 +13,14 @@ import type { RepoStore } from "@/state/repo";
  * objects are skipped (a partial repository still exports what it has). The
  * archive is delivered as a browser download.
  */
-const props = defineProps<{ store: RepoStore }>();
-const store = props.store;
+const { store } = defineProps<{ store: RepoStore }>();
 
 type Phase = "idle" | "counting" | "ready" | "building" | "done" | "error";
 const phase = ref<Phase>("idle");
 const visible = ref(false);
 const files = ref<{ path: string; oid: string }[]>([]);
 const truncated = ref(false);
-const result = ref<{ included: number; skipped: string[] } | null>(null);
+const result = ref<{ included: number; skipped: string[] }>();
 const message = ref("");
 
 const connected = () => store.connection.value.status === "connected";
@@ -30,7 +29,7 @@ async function openDialog(): Promise<void> {
   if (!connected()) return;
   phase.value = "counting";
   visible.value = true;
-  result.value = null;
+  result.value = undefined;
   try {
     const collected = await store.collectExportFiles();
     files.value = collected.files;
@@ -50,11 +49,11 @@ function filename(): string {
   } catch {
     /* keep default */
   }
-  const ref = (store.currentRef.value ?? "HEAD").replace(
+  const refName = (store.currentRef.value ?? "HEAD").replace(
     /[^a-zA-Z0-9._-]+/g,
     "-",
   );
-  return `${host}-${ref}.zip`;
+  return `${host}-${refName}.zip`;
 }
 
 function triggerDownload(zip: Uint8Array): void {
@@ -99,9 +98,9 @@ async function confirmExport(): Promise<void> {
       v-model:visible="visible"
       modal
       header="Export repository"
-      :style="{ width: '28rem' }"
+      class="w-112"
     >
-      <div class="flex flex-col gap-3 text-sm">
+      <div class="flex flex-col gap-3 text-caption">
         <p v-if="phase === 'counting'">Scanning the working tree…</p>
 
         <template v-else-if="phase === 'ready'">
@@ -110,11 +109,11 @@ async function confirmExport(): Promise<void> {
             <code>{{ store.currentRef.value ?? "HEAD" }}</code> as a compressed
             ZIP.
           </p>
-          <p style="opacity: 0.7">
+          <p class="text-fg-subtle">
             This fetches each file on demand. Objects that are unavailable will
             be skipped, not fail the export.
           </p>
-          <p v-if="truncated" style="color: #d0a640">
+          <p v-if="truncated" class="text-fg-warn">
             Note: the file list was capped; the archive will be partial.
           </p>
         </template>
@@ -123,15 +122,15 @@ async function confirmExport(): Promise<void> {
 
         <template v-else-if="phase === 'done' && result">
           <p>
-            <i class="fas fa-check-circle" style="color: #3fae5a" />
+            <i class="fas fa-check-circle text-fg-success" />
             Exported <strong>{{ result.included }}</strong> file(s).
           </p>
-          <p v-if="result.skipped.length > 0" style="opacity: 0.75">
+          <p v-if="result.skipped.length > 0" class="text-fg-subtle">
             Skipped {{ result.skipped.length }} unavailable object(s).
           </p>
         </template>
 
-        <p v-else-if="phase === 'error'" style="color: #d9534f">
+        <p v-else-if="phase === 'error'" class="text-fg-danger">
           {{ message }}
         </p>
       </div>

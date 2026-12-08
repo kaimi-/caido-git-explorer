@@ -23,14 +23,44 @@ export type CacheCfg = {
   maxCacheBytes: number;
 };
 
+/**
+ * SQLite hands NULL columns back as `null`, so the nullable columns are read as
+ * `unknown` and narrowed with `blobOf` / `fileOf` instead of trusting a type.
+ */
 type Row = {
   repo_id: string;
   key: string;
   type: string;
   size: number;
-  inline: Uint8Array | null;
-  file: string | null;
+  inline: unknown;
+  file: unknown;
   last_used: number;
+};
+
+/** An `inline` column as bytes, or undefined when it is NULL. */
+function blobOf(v: unknown): Uint8Array | undefined {
+  if (v === null || v === undefined) return undefined;
+  return new Uint8Array(v as ArrayLike<number>);
+}
+
+/** A `file` column as a filename, or undefined when it is NULL or empty. */
+function fileOf(v: unknown): string | undefined {
+  return typeof v === "string" && v !== "" ? v : undefined;
+}
+
+/** The object cache's interface (see the module comment). */
+export type Cache = {
+  get: (repoId: string, key: string) => Promise<Uint8Array | undefined>;
+  put: (
+    repoId: string,
+    key: string,
+    bytes: Uint8Array,
+    type: string,
+  ) => Promise<void>;
+  stats: (
+    repoId: string,
+  ) => Promise<{ count: number; bytes: number; maxBytes: number }>;
+  clear: (repoId?: string) => Promise<void>;
 };
 
 /** Safe, collision-resistant flat filename for a (repoId, key): 64-bit FNV-1a hex. */
@@ -46,8 +76,12 @@ function fileNameFor(repoId: string, key: string): string {
   return `${h.toString(16).padStart(16, "0")}.bin`;
 }
 
-export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
-  let schema: Promise<void> | null = null;
+export function createCache(
+  db: Database,
+  dataDir: string,
+  cfg: CacheCfg,
+): Cache {
+  let schema: Promise<void> | undefined;
   const ensure = (): Promise<void> =>
     (schema ??= db.exec(
       `CREATE TABLE IF NOT EXISTS cache_objects (
@@ -72,8 +106,8 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
     return lastTick;
   };
 
-  function removeFile(file: string | null): void {
-    if (!file) return;
+  function removeFile(file: string | undefined): void {
+    if (file === undefined) return;
     try {
       rmSync(join(dataDir, file), { force: true });
     } catch {
@@ -98,7 +132,7 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
         )
       ).get<Pick<Row, "repo_id" | "key" | "file">>();
       if (!victim) break;
-      removeFile(victim.file);
+      removeFile(fileOf(victim.file));
       await (
         await db.prepare(
           `DELETE FROM cache_objects WHERE repo_id = ? AND key = ?`,
@@ -115,8 +149,8 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
   ): Promise<void> {
     await ensure();
     const size = bytes.length;
-    let inline: Uint8Array | null = null;
-    let file: string | null = null;
+    let inline: Uint8Array | undefined;
+    let file: string | undefined;
     if (size >= cfg.inlineThreshold) {
       file = fileNameFor(repoId, key);
       mkdirSync(dataDir, { recursive: true });
@@ -131,8 +165,9 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
       await db.prepare(
         `SELECT file FROM cache_objects WHERE repo_id = ? AND key = ?`,
       )
-    ).get<{ file: string | null }>(repoId, key);
-    if (prev?.file && prev.file !== file) removeFile(prev.file);
+    ).get<{ file: unknown }>(repoId, key);
+    const prevFile = fileOf(prev?.file);
+    if (prevFile !== undefined && prevFile !== file) removeFile(prevFile);
 
     await (
       await db.prepare(
@@ -140,32 +175,37 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
            (repo_id, key, type, size, inline, file, last_used)
          VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-    ).run(repoId, key, type, size, inline, file, tick());
+    ).run(repoId, key, type, size, inline ?? null, file ?? null, tick());
     await evictIfNeeded();
   }
 
-  async function get(repoId: string, key: string): Promise<Uint8Array | null> {
+  async function get(
+    repoId: string,
+    key: string,
+  ): Promise<Uint8Array | undefined> {
     await ensure();
     const row = await (
       await db.prepare(
         `SELECT inline, file FROM cache_objects WHERE repo_id = ? AND key = ?`,
       )
     ).get<Pick<Row, "inline" | "file">>(repoId, key);
-    if (!row) return null;
+    if (!row) return undefined;
     await (
       await db.prepare(
         `UPDATE cache_objects SET last_used = ? WHERE repo_id = ? AND key = ?`,
       )
     ).run(tick(), repoId, key);
-    if (row.inline != null) return new Uint8Array(row.inline);
-    if (row.file) {
+    const inline = blobOf(row.inline);
+    if (inline) return inline;
+    const file = fileOf(row.file);
+    if (file !== undefined) {
       try {
-        return new Uint8Array(readFileSync(join(dataDir, row.file)));
+        return new Uint8Array(readFileSync(join(dataDir, file)));
       } catch {
-        return null; // file vanished; treat as a miss
+        return undefined; // file vanished; treat as a miss
       }
     }
-    return null;
+    return undefined;
   }
 
   async function stats(
@@ -187,19 +227,20 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
 
   async function clear(repoId?: string): Promise<void> {
     await ensure();
-    const files = repoId
-      ? await (
-          await db.prepare(
-            `SELECT file FROM cache_objects WHERE repo_id = ? AND file IS NOT NULL`,
-          )
-        ).all<{ file: string }>(repoId)
-      : await (
-          await db.prepare(
-            `SELECT file FROM cache_objects WHERE file IS NOT NULL`,
-          )
-        ).all<{ file: string }>();
+    const files =
+      repoId !== undefined
+        ? await (
+            await db.prepare(
+              `SELECT file FROM cache_objects WHERE repo_id = ? AND file IS NOT NULL`,
+            )
+          ).all<{ file: string }>(repoId)
+        : await (
+            await db.prepare(
+              `SELECT file FROM cache_objects WHERE file IS NOT NULL`,
+            )
+          ).all<{ file: string }>();
     for (const f of files) removeFile(f.file);
-    if (repoId) {
+    if (repoId !== undefined) {
       await (
         await db.prepare(`DELETE FROM cache_objects WHERE repo_id = ?`)
       ).run(repoId);

@@ -29,9 +29,9 @@ describe("object cache", () => {
     const payload = Uint8Array.from([0x00, 0x7f, 0x80, 0xff, 0x10]);
     await cache.put("repo1", ".git/HEAD", payload, "head");
     const got = await cache.get("repo1", ".git/HEAD");
-    expect(got).not.toBeNull();
+    expect(got).toBeDefined();
     expect(Array.from(got!)).toEqual(Array.from(payload));
-    expect(await cache.get("repo1", "missing")).toBeNull();
+    expect(await cache.get("repo1", "missing")).toBeUndefined();
   });
 
   it("stores a large value as a file and a small one inline", async () => {
@@ -50,9 +50,9 @@ describe("object cache", () => {
     await cache.put("r", "B", bytes(10), "blob");
     await cache.get("r", "A"); // touch A, so B is now least-recently-used
     await cache.put("r", "C", bytes(10), "blob"); // total 30 > 25 -> evict B
-    expect(await cache.get("r", "B")).toBeNull();
-    expect(await cache.get("r", "A")).not.toBeNull();
-    expect(await cache.get("r", "C")).not.toBeNull();
+    expect(await cache.get("r", "B")).toBeUndefined();
+    expect(await cache.get("r", "A")).toBeDefined();
+    expect(await cache.get("r", "C")).toBeDefined();
   });
 
   it("clear(repoId) removes only that repo", async () => {
@@ -60,8 +60,8 @@ describe("object cache", () => {
     await cache.put("r1", "k", bytes(5), "blob");
     await cache.put("r2", "k", bytes(5), "blob");
     await cache.clear("r1");
-    expect(await cache.get("r1", "k")).toBeNull();
-    expect(await cache.get("r2", "k")).not.toBeNull();
+    expect(await cache.get("r1", "k")).toBeUndefined();
+    expect(await cache.get("r2", "k")).toBeDefined();
   });
 
   it("reports stats per repo", async () => {

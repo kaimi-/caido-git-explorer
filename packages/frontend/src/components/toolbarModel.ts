@@ -28,8 +28,8 @@ export function normalizeBaseUrl(input: string): string {
 }
 
 /** Short form of an object id (default 7 hex chars). */
-export function shortOid(oid: string | null, n = 7): string {
-  return oid ? oid.slice(0, n) : "";
+export function shortOid(oid: string | undefined, n = 7): string {
+  return oid !== undefined ? oid.slice(0, n) : "";
 }
 
 function isHttpUrl(url: string): boolean {
@@ -74,11 +74,12 @@ export function statusChip(connection: ConnectionState): Chip {
 
 /** The HEAD summary shown when connected: short ref name + short oid. */
 export function headSummary(
-  repo: Pick<RepoState, "headRef" | "headOid"> | null,
-): { ref: string; shortOid: string } | null {
-  if (!repo) return null;
-  const ref = repo.headRef
-    ? repo.headRef.replace(/^refs\/(heads|tags)\//, "")
-    : "(detached)";
+  repo: Pick<RepoState, "headRef" | "headOid"> | undefined,
+): { ref: string; shortOid: string } | undefined {
+  if (!repo) return undefined;
+  const ref =
+    repo.headRef !== undefined && repo.headRef !== ""
+      ? repo.headRef.replace(/^refs\/(heads|tags)\//, "")
+      : "(detached)";
   return { ref, shortOid: shortOid(repo.headOid) };
 }

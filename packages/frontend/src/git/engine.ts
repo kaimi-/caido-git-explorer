@@ -31,8 +31,8 @@ export type PersonStamp = {
 };
 
 export type ConnectInfo = {
-  headRef: string | null;
-  headOid: string | null;
+  headRef: string | undefined;
+  headOid: string | undefined;
   objectFormat: ObjectFormat;
 };
 
@@ -55,7 +55,7 @@ export type TreeEntry = {
 export type RefList = {
   branches: string[];
   tags: string[];
-  head: string | null;
+  head: string | undefined;
 };
 
 export type IndexEntry = { path: string; oid: string; mode: string };
@@ -78,7 +78,7 @@ export type Engine = {
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
   readGitFile(
     path: string,
-  ): Promise<{ bytes: Uint8Array | null; status: number }>;
+  ): Promise<{ bytes: Uint8Array | undefined; status: number }>;
   /** Parse a reflog file (e.g. `logs/HEAD`); empty when absent. */
   readReflog(logPath: string): Promise<ReflogEntry[]>;
   /** Read the staged files from `.git/index` (path + blob oid). Used to
@@ -121,27 +121,29 @@ export function createEngine(
   return {
     async connect() {
       const objectFormat = await detectObjectFormat();
-      let headRef: string | null = null;
+      let headRef: string | undefined;
       try {
-        headRef = (await currentBranch({ fs, gitdir, fullname: true })) ?? null;
+        headRef =
+          (await currentBranch({ fs, gitdir, fullname: true })) ?? undefined;
       } catch {
-        headRef = null;
+        headRef = undefined;
       }
-      let headOid: string | null = null;
+      let headOid: string | undefined;
       try {
         headOid = await resolveRef({ fs, gitdir, ref: "HEAD" });
       } catch {
-        headOid = null;
+        headOid = undefined;
       }
       return { headRef, headOid, objectFormat };
     },
 
     async listRefs() {
-      let head: string | null = null;
+      let head: string | undefined;
       try {
-        head = (await currentBranch({ fs, gitdir, fullname: true })) ?? null;
+        head =
+          (await currentBranch({ fs, gitdir, fullname: true })) ?? undefined;
       } catch {
-        head = null;
+        head = undefined;
       }
       // Parse the server-info advertisement when present. Deeper discovery
       // (packed-refs, probing a path list, synthesized readdir) arrives in
@@ -168,7 +170,7 @@ export function createEngine(
       } catch {
         /* no info/refs — rely on HEAD */
       }
-      if (head?.startsWith("refs/heads/"))
+      if (head?.startsWith("refs/heads/") === true)
         branches.add(head.slice("refs/heads/".length));
 
       // Fallback: no info/refs (or it listed nothing) → probe known ref paths
@@ -267,9 +269,10 @@ export function createEngine(
     },
 
     async readTree(oid, filepath) {
-      const args = filepath
-        ? { fs, gitdir, oid, filepath, cache }
-        : { fs, gitdir, oid, cache };
+      const args =
+        filepath !== undefined && filepath !== ""
+          ? { fs, gitdir, oid, filepath, cache }
+          : { fs, gitdir, oid, cache };
       const { tree } = await readTree(args);
       return tree.map((e) => ({
         mode: e.mode,
@@ -280,9 +283,10 @@ export function createEngine(
     },
 
     async readBlob(oid, filepath) {
-      const args = filepath
-        ? { fs, gitdir, oid, filepath, cache }
-        : { fs, gitdir, oid, cache };
+      const args =
+        filepath !== undefined && filepath !== ""
+          ? { fs, gitdir, oid, filepath, cache }
+          : { fs, gitdir, oid, cache };
       const { blob } = await readBlob(args);
       return blob;
     },

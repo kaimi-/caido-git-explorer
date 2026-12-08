@@ -16,7 +16,7 @@ export function createBackendFetcher(
   baseUrl: string,
   auth?: AuthTemplate,
 ): GitFetcher {
-  let repoIdPromise: Promise<string> | null = null;
+  let repoIdPromise: Promise<string> | undefined;
   const getRepoId = (): Promise<string> =>
     (repoIdPromise ??= (async () => {
       const r = await sdk.backend.connectRepo(baseUrl, auth);

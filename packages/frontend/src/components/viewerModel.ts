@@ -23,7 +23,7 @@ export function prettyJson(text: string): { ok: boolean; text: string } {
 /** The basename to use for a downloaded file. */
 export function downloadName(path: string): string {
   const base = path.split("/").pop();
-  return base && base.length > 0 ? base : "download";
+  return base !== undefined && base.length > 0 ? base : "download";
 }
 
 /** Curated extension → CodeMirror language id. Unknown → "text". */

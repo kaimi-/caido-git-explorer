@@ -27,16 +27,16 @@ type CaidoRequestLike = {
   getRaw?: () => unknown;
 };
 
-function readInfo(r: CaidoRequestLike): RequestInfo | null {
+function readInfo(r: CaidoRequestLike): RequestInfo | undefined {
   try {
     const host = r.getHost?.();
-    if (!host) return null;
+    if (host === undefined || host === "") return undefined;
     const isTls = r.getTls?.() ?? r.getIsTls?.() ?? false;
     const port = r.getPort?.() ?? (isTls ? 443 : 80);
     const path = r.getPath?.() ?? "/";
     return { host, port, isTls, path };
   } catch {
-    return null;
+    return undefined;
   }
 }
 
@@ -44,7 +44,11 @@ function readRaw(r: CaidoRequestLike): string | undefined {
   try {
     const raw = r.getRaw?.();
     if (typeof raw === "string") return raw;
-    if (raw && typeof (raw as { toText?: unknown }).toText === "function") {
+    if (
+      typeof raw === "object" &&
+      raw !== null &&
+      typeof (raw as { toText?: unknown }).toText === "function"
+    ) {
       return (raw as { toText: () => string }).toText();
     }
   } catch {
@@ -71,7 +75,10 @@ export function registerIntegrations(sdk: FrontendSDK): void {
       if (!info) return;
       const baseUrl = deriveGitBaseUrl(info);
       const raw = readRaw(req);
-      const auth = raw ? deriveAuthTemplate(parseRawHeaders(raw)) : undefined;
+      const auth =
+        raw !== undefined && raw !== ""
+          ? deriveAuthTemplate(parseRawHeaders(raw))
+          : undefined;
       requestOpen({ baseUrl, auth });
       sdk.navigation.goTo("/git-explorer");
     },

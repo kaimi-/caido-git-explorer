@@ -10,7 +10,7 @@
  * `unavailable` and never throws, so a partial repository stays browsable.
  */
 import type { AuthTemplate, Config, FetchLog } from "shared";
-import { reactive, ref } from "vue";
+import { reactive, type Ref, ref } from "vue";
 
 import {
   type CollectResult,
@@ -49,8 +49,8 @@ export type DiffState = {
   path: string;
   oidA: string;
   oidB: string;
-  result: DiffResult | null;
-  error: string | null;
+  result: DiffResult | undefined;
+  error: string | undefined;
 };
 
 export type TreeNode = {
@@ -66,7 +66,7 @@ export type TreeNode = {
 export type OpenFile = {
   path: string;
   oid: string;
-  bytes: Uint8Array | null;
+  bytes: Uint8Array | undefined;
   size: number;
   status: Availability;
   source: NodeSource;
@@ -81,15 +81,15 @@ export type ConnectionState = {
 export type RepoState = {
   repoId: string;
   baseUrl: string;
-  headRef: string | null;
-  headOid: string | null;
+  headRef: string | undefined;
+  headOid: string | undefined;
   objectFormat: ObjectFormat;
 };
 
 export type RefsState = {
   branches: string[];
   tags: string[];
-  head: string | null;
+  head: string | undefined;
 };
 
 /** A request-log row: the raw fetch event plus the user action it belonged to. */
@@ -136,7 +136,7 @@ export type StoreEngine = {
   readReflog(logPath: string): Promise<ReflogEntry[]>;
   readGitFile(
     path: string,
-  ): Promise<{ bytes: Uint8Array | null; status: number }>;
+  ): Promise<{ bytes: Uint8Array | undefined; status: number }>;
   readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
   readTree(oid: string): Promise<TreeEntry[]>;
   readBlob(oid: string, filepath?: string): Promise<Uint8Array>;
@@ -170,15 +170,71 @@ function makeNode(
   };
 }
 
-export function createRepoStore(backend: RepoBackend) {
+/** A built export archive and what went into it. */
+export type ExportZipResult = {
+  zip: Uint8Array;
+  included: number;
+  skipped: string[];
+  truncated: boolean;
+};
+
+/** The store's public surface: reactive state plus the actions that change it. */
+export type RepoStore = {
+  connection: Ref<ConnectionState>;
+  repo: Ref<RepoState | undefined>;
+  refs: Ref<RefsState>;
+  currentRef: Ref<string | undefined>;
+  tree: Map<string, TreeNode>;
+  openFile: Ref<OpenFile | undefined>;
+  requestLog: Ref<LogRow[]>;
+  config: Ref<Config | undefined>;
+  history: Ref<CommitInfo[]>;
+  historyDone: Ref<boolean>;
+  metadata: Ref<MetadataEntry[]>;
+  reconstructedFromIndex: Ref<boolean>;
+  fileHistory: Ref<CommitInfo[]>;
+  fileHistoryPath: Ref<string | undefined>;
+  diff: Ref<DiffState | undefined>;
+  authTemplate: Ref<AuthTemplate | undefined>;
+  reflog: Ref<ReflogRow[]>;
+  recovered: Ref<RecoveredOid[]>;
+  metadataLoading: Ref<boolean>;
+  historyLoading: Ref<boolean>;
+  reflogLoading: Ref<boolean>;
+  connect: (baseUrl: string, auth?: AuthTemplate) => Promise<void>;
+  disconnect: () => void;
+  selectRef: (ref: string) => Promise<void>;
+  expandDir: (path: string) => Promise<void>;
+  openPath: (path: string) => Promise<void>;
+  refresh: () => Promise<void>;
+  clearCache: () => Promise<void>;
+  /** Clear the request log (UI action; no network). */
+  clearRequestLog: () => void;
+  logFetch: (entry: FetchLog) => void;
+  loadHistory: () => Promise<void>;
+  loadMoreHistory: () => Promise<void>;
+  loadReflog: () => Promise<void>;
+  loadFileHistory: (path: string) => Promise<void>;
+  clearFileHistory: () => void;
+  showDiff: (path: string, oidA: string, oidB: string) => Promise<void>;
+  clearDiff: () => void;
+  loadMetadata: () => Promise<void>;
+  collectExportFiles: (maxFiles?: number) => Promise<CollectResult>;
+  buildExportZip: (
+    files: { path: string; oid: string }[],
+    opts?: { maxBytes?: number },
+  ) => Promise<ExportZipResult>;
+};
+
+export function createRepoStore(backend: RepoBackend): RepoStore {
   const connection = ref<ConnectionState>({ status: "disconnected" });
-  const repo = ref<RepoState | null>(null);
-  const refs = ref<RefsState>({ branches: [], tags: [], head: null });
-  const currentRef = ref<string | null>(null);
+  const repo = ref<RepoState>();
+  const refs = ref<RefsState>({ branches: [], tags: [], head: undefined });
+  const currentRef = ref<string>();
   const tree = reactive(new Map<string, TreeNode>());
-  const openFile = ref<OpenFile | null>(null);
+  const openFile = ref<OpenFile>();
   const requestLog = ref<LogRow[]>([]);
-  const config = ref<Config | null>(null);
+  const config = ref<Config>();
   const history = ref<CommitInfo[]>([]);
   const historyDone = ref(false);
   const metadata = ref<MetadataEntry[]>([]);
@@ -186,9 +242,9 @@ export function createRepoStore(backend: RepoBackend) {
   const reconstructedFromIndex = ref(false);
   /** Per-file revision history (the commits that touched `fileHistoryPath`). */
   const fileHistory = ref<CommitInfo[]>([]);
-  const fileHistoryPath = ref<string | null>(null);
+  const fileHistoryPath = ref<string>();
   /** The current two-revision diff, if any. */
-  const diff = ref<DiffState | null>(null);
+  const diff = ref<DiffState>();
   /** The auth template in use, exposed so integrations can reuse credentials. */
   const authTemplate = ref<AuthTemplate | undefined>(undefined);
   /** Reflog entries (newest-first) and the distinct commits they recover. */
@@ -204,14 +260,14 @@ export function createRepoStore(backend: RepoBackend) {
   const FILE_HISTORY_DEPTH = 50;
   let historyDepth = 0;
 
-  let engine: StoreEngine | null = null;
-  let repoId: string | null = null;
-  let rootTreeOid: string | null = null;
-  let lastBaseUrl: string | null = null;
+  let engine: StoreEngine | undefined;
+  let repoId: string | undefined;
+  let rootTreeOid: string | undefined;
+  let lastBaseUrl: string | undefined;
   let lastAuth: AuthTemplate | undefined;
   // The user action in progress, used to enrich raw fetch:log events with the
   // logical path / oid / object type the read was for.
-  let activeContext: ActionContext | null = null;
+  let activeContext: ActionContext | undefined;
 
   /** Append a backend `fetch:log` event to the request log (with any context). */
   function logFetch(entry: FetchLog): void {
@@ -252,7 +308,7 @@ export function createRepoStore(backend: RepoBackend) {
       }
       if (idx.length === 0) throw commitErr;
       buildIndexTree(idx);
-      rootTreeOid = null;
+      rootTreeOid = undefined;
       reconstructedFromIndex.value = true;
     }
   }
@@ -300,7 +356,7 @@ export function createRepoStore(backend: RepoBackend) {
     lastBaseUrl = baseUrl;
     lastAuth = auth;
     authTemplate.value = auth;
-    activeContext = null;
+    activeContext = undefined;
     history.value = [];
     historyDone.value = false;
     historyDepth = 0;
@@ -342,22 +398,22 @@ export function createRepoStore(backend: RepoBackend) {
   }
 
   function disconnect(): void {
-    engine = null;
-    repoId = null;
-    rootTreeOid = null;
-    repo.value = null;
-    refs.value = { branches: [], tags: [], head: null };
-    currentRef.value = null;
+    engine = undefined;
+    repoId = undefined;
+    rootTreeOid = undefined;
+    repo.value = undefined;
+    refs.value = { branches: [], tags: [], head: undefined };
+    currentRef.value = undefined;
     tree.clear();
-    openFile.value = null;
+    openFile.value = undefined;
     history.value = [];
     historyDone.value = false;
     historyDepth = 0;
     metadata.value = [];
     reconstructedFromIndex.value = false;
     fileHistory.value = [];
-    fileHistoryPath.value = null;
-    diff.value = null;
+    fileHistoryPath.value = undefined;
+    diff.value = undefined;
     authTemplate.value = undefined;
     reflog.value = [];
     recovered.value = [];
@@ -412,7 +468,7 @@ export function createRepoStore(backend: RepoBackend) {
       openFile.value = {
         path: node.path,
         oid: node.oid,
-        bytes: null,
+        bytes: undefined,
         size: 0,
         status: "unavailable",
         source: node.source,
@@ -445,14 +501,14 @@ export function createRepoStore(backend: RepoBackend) {
   async function selectRef(ref: string): Promise<void> {
     if (!engine) return;
     currentRef.value = ref;
-    openFile.value = null;
-    activeContext = null;
+    openFile.value = undefined;
+    activeContext = undefined;
     history.value = [];
     historyDone.value = false;
     historyDepth = 0;
     fileHistory.value = [];
-    fileHistoryPath.value = null;
-    diff.value = null;
+    fileHistoryPath.value = undefined;
+    diff.value = undefined;
     try {
       const treeOid = await treeOfRef(engine, ref);
       rootTreeOid = treeOid;
@@ -471,17 +527,18 @@ export function createRepoStore(backend: RepoBackend) {
   }
 
   async function refresh(): Promise<void> {
-    if (lastBaseUrl) await connect(lastBaseUrl, lastAuth);
+    if (lastBaseUrl !== undefined) await connect(lastBaseUrl, lastAuth);
   }
 
   /** Load the first page of commit history for the current ref (lazy). */
   async function loadHistory(): Promise<void> {
-    if (!engine || !currentRef.value || historyLoading.value) return;
+    const refName = currentRef.value;
+    if (!engine || refName === undefined || historyLoading.value) return;
     historyDepth = HISTORY_PAGE;
-    activeContext = null;
+    activeContext = undefined;
     historyLoading.value = true;
     try {
-      const commits = await engine.log(currentRef.value, historyDepth);
+      const commits = await engine.log(refName, historyDepth);
       history.value = commits;
       historyDone.value = commits.length < historyDepth;
     } finally {
@@ -491,10 +548,11 @@ export function createRepoStore(backend: RepoBackend) {
 
   /** Extend the history by another page (re-walks from the ref, cached). */
   async function loadMoreHistory(): Promise<void> {
-    if (!engine || !currentRef.value || historyDone.value) return;
+    const refName = currentRef.value;
+    if (!engine || refName === undefined || historyDone.value) return;
     historyDepth += HISTORY_PAGE;
-    activeContext = null;
-    const commits = await engine.log(currentRef.value, historyDepth);
+    activeContext = undefined;
+    const commits = await engine.log(refName, historyDepth);
     history.value = commits;
     historyDone.value = commits.length < historyDepth;
   }
@@ -509,7 +567,7 @@ export function createRepoStore(backend: RepoBackend) {
   async function loadReflog(): Promise<void> {
     if (!engine || reflogLoading.value) return;
     const e = engine;
-    activeContext = null;
+    activeContext = undefined;
     reflogLoading.value = true;
     try {
       const paths = [
@@ -527,7 +585,8 @@ export function createRepoStore(backend: RepoBackend) {
       }
       // Live tips: the current HEAD oid plus every resolvable branch/tag tip.
       const tips = new Set<string>();
-      if (repo.value?.headOid) tips.add(repo.value.headOid);
+      const headOid = repo.value?.headOid;
+      if (headOid !== undefined) tips.add(headOid);
       const refNames = [
         ...refs.value.branches.map((b) => `refs/heads/${b}`),
         ...refs.value.tags.map((t) => `refs/tags/${t}`),
@@ -549,13 +608,14 @@ export function createRepoStore(backend: RepoBackend) {
 
   /** Load the revision history for one path (the commits that touched it). */
   async function loadFileHistory(path: string): Promise<void> {
-    if (!engine || !currentRef.value) return;
-    activeContext = null;
+    const refName = currentRef.value;
+    if (!engine || refName === undefined) return;
+    activeContext = undefined;
     fileHistoryPath.value = path;
-    diff.value = null;
+    diff.value = undefined;
     try {
       fileHistory.value = await engine.fileHistory(
-        currentRef.value,
+        refName,
         path,
         FILE_HISTORY_DEPTH,
       );
@@ -565,9 +625,9 @@ export function createRepoStore(backend: RepoBackend) {
   }
 
   function clearFileHistory(): void {
-    fileHistoryPath.value = null;
+    fileHistoryPath.value = undefined;
     fileHistory.value = [];
-    diff.value = null;
+    diff.value = undefined;
   }
 
   /** Diff a path between two commits, fetching exactly those two blobs. */
@@ -577,33 +637,39 @@ export function createRepoStore(backend: RepoBackend) {
     oidB: string,
   ): Promise<void> {
     if (!engine) return;
-    diff.value = { path, oidA, oidB, result: null, error: null };
+    diff.value = { path, oidA, oidB, result: undefined, error: undefined };
     try {
       activeContext = { oid: oidA, objectType: "blob", logicalPath: path };
       const a = await engine.readBlob(oidA, path);
       activeContext = { oid: oidB, objectType: "blob", logicalPath: path };
       const b = await engine.readBlob(oidB, path);
-      diff.value = { path, oidA, oidB, result: computeDiff(a, b), error: null };
+      diff.value = {
+        path,
+        oidA,
+        oidB,
+        result: computeDiff(a, b),
+        error: undefined,
+      };
     } catch (e) {
       diff.value = {
         path,
         oidA,
         oidB,
-        result: null,
+        result: undefined,
         error: e instanceof Error ? e.message : String(e),
       };
     }
   }
 
   function clearDiff(): void {
-    diff.value = null;
+    diff.value = undefined;
   }
 
   /** Fetch and decode the raw git metadata files (spec §7). */
   async function loadMetadata(): Promise<void> {
     if (!engine || metadataLoading.value) return;
     const e = engine;
-    activeContext = null;
+    activeContext = undefined;
     metadataLoading.value = true;
     try {
       // Fetch the metadata files concurrently (order preserved) so the view
@@ -644,20 +710,20 @@ export function createRepoStore(backend: RepoBackend) {
 
   /** Walk the whole current-revision tree, listing every blob (no blob fetch). */
   async function collectExportFiles(maxFiles?: number): Promise<CollectResult> {
-    if (!engine || !rootTreeOid) return { files: [], truncated: false };
-    return collectTreeFiles(engine, rootTreeOid, maxFiles ? { maxFiles } : {});
+    if (!engine || rootTreeOid === undefined)
+      return { files: [], truncated: false };
+    return collectTreeFiles(
+      engine,
+      rootTreeOid,
+      maxFiles !== undefined && maxFiles > 0 ? { maxFiles } : {},
+    );
   }
 
   /** Fetch the given files and build a ZIP; unavailable objects are skipped. */
   async function buildExportZip(
     files: { path: string; oid: string }[],
     opts: { maxBytes?: number } = {},
-  ): Promise<{
-    zip: Uint8Array;
-    included: number;
-    skipped: string[];
-    truncated: boolean;
-  }> {
+  ): Promise<ExportZipResult> {
     if (!engine)
       return {
         zip: await createZip([]),
@@ -690,7 +756,11 @@ export function createRepoStore(backend: RepoBackend) {
   }
 
   async function clearCache(): Promise<void> {
-    if (repoId) await backend.clearCache(repoId);
+    if (repoId !== undefined) await backend.clearCache(repoId);
+  }
+
+  function clearRequestLog(): void {
+    requestLog.value = [];
   }
 
   return {
@@ -724,6 +794,7 @@ export function createRepoStore(backend: RepoBackend) {
     openPath,
     refresh,
     clearCache,
+    clearRequestLog,
     logFetch,
     loadHistory,
     loadMoreHistory,
@@ -737,5 +808,3 @@ export function createRepoStore(backend: RepoBackend) {
     buildExportZip,
   };
 }
-
-export type RepoStore = ReturnType<typeof createRepoStore>;

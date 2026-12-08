@@ -37,10 +37,10 @@ export type PackSource = {
 
 /** Where objects come from: packs (by oid) plus a loose fallback. */
 export type ObjectSources = {
-  /** The pack that contains `oid`, or null if no loaded pack does. */
-  packForOid(oid: string): PackSource | null;
-  /** Loose fallback for an oid, or null when not present loose. */
-  readLoose(oid: string): Promise<ResolvedObject | null>;
+  /** The pack that contains `oid`, or undefined if no loaded pack does. */
+  packForOid(oid: string): PackSource | undefined;
+  /** Loose fallback for an oid, or undefined when not present loose. */
+  readLoose(oid: string): Promise<ResolvedObject | undefined>;
   maxDeltaDepth: number;
   /** Cap on a reconstructed object's size (delta target); defaults applied. */
   maxObjectBytes?: number;

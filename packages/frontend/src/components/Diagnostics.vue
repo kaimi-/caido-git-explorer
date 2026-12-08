@@ -32,13 +32,14 @@ const ICON: Record<CheckStatus, string> = {
   skip: "fas fa-minus-circle",
   partial: "fas fa-info-circle",
 };
-const COLOR: Record<CheckStatus, string> = {
-  idle: "#9aa0a6",
-  running: "#4a90d9",
-  pass: "#3fae5a",
-  fail: "#d9534f",
-  skip: "#d0a640",
-  partial: "#4a90d9",
+/** Status colours as Caido token utilities (follow the light/dark theme). */
+const TONE: Record<CheckStatus, string> = {
+  idle: "text-fg-muted",
+  running: "text-fg-info",
+  pass: "text-fg-success",
+  fail: "text-fg-danger",
+  skip: "text-fg-warn",
+  partial: "text-fg-info",
 };
 
 function template(): Check[] {
@@ -160,9 +161,8 @@ async function run(): Promise<void> {
   //    expected, NON-failing state: a missing object marks that node, never
   //    blocks browsing. Only genuine engine breakage (bad connect, SHA-256,
   //    or a tree we fetched but could not parse) is a hard failure.
-  let headOid: string | null = null;
   set("engine", "running", "");
-  headOid = await (async (): Promise<string | null> => {
+  const headOid = await (async (): Promise<string | undefined> => {
     try {
       const engine = createEngine(fetcher);
       const info = await engine.connect();
@@ -170,13 +170,13 @@ async function run(): Promise<void> {
         set("engine", "fail", "SHA-256 repository (unsupported in v1)");
         return info.headOid;
       }
-      if (!info.headOid) {
+      if (info.headOid === undefined) {
         set(
           "engine",
           "partial",
           "no resolvable HEAD — index-based reconstruction applies (Phase 4)",
         );
-        return null;
+        return undefined;
       }
       const oid = info.headOid;
       let commit;
@@ -227,7 +227,7 @@ async function run(): Promise<void> {
       return oid;
     } catch (e) {
       set("engine", "fail", msg(e));
-      return null;
+      return undefined;
     }
   })();
 
@@ -271,11 +271,14 @@ async function run(): Promise<void> {
         set("pack", "skip", "no packfile listed in info/packs");
       } else {
         let oid = headOid;
-        if (!oid) {
-          const ref = await fetcher(".git/refs/heads/main");
-          oid = ref.bytes ? new TextDecoder().decode(ref.bytes).trim() : null;
+        if (oid === undefined) {
+          const mainRef = await fetcher(".git/refs/heads/main");
+          const text = mainRef.bytes
+            ? new TextDecoder().decode(mainRef.bytes).trim()
+            : "";
+          oid = text !== "" ? text : undefined;
         }
-        if (!oid) {
+        if (oid === undefined) {
           set("pack", "skip", "no commit oid available to read");
         } else {
           const obj = await readOneObjectViaRange(fetcher, m[1]!, oid);
@@ -301,12 +304,12 @@ async function run(): Promise<void> {
 <template>
   <div class="flex flex-col gap-4 p-4 h-full">
     <div class="flex flex-col gap-1">
-      <h2 class="text-lg font-semibold">Diagnostics</h2>
-      <p class="text-sm" style="opacity: 0.7">
+      <h2 class="text-heading font-bold">Diagnostics</h2>
+      <p class="text-caption text-fg-subtle">
         Runtime self-check. Point at an exposed <code>.git/</code> base URL and
         run the probes. On a partially accessible repo, unavailable objects are
-        reported as <span style="color: #4a90d9">partial</span> (expected) —
-        never as a failure.
+        reported as <span class="text-fg-info">partial</span> (expected) — never
+        as a failure.
       </p>
     </div>
 
@@ -329,24 +332,19 @@ async function run(): Promise<void> {
       <div
         v-for="c in checks"
         :key="c.id"
-        class="flex items-start gap-3 py-2 px-3 rounded"
-        style="border: 1px solid rgba(128, 128, 128, 0.25)"
+        class="flex items-start gap-3 py-2 px-3 rounded border border-line-default"
       >
         <i
-          :class="[ICON[c.status], 'mt-0.5 w-4 text-center']"
-          :style="{ color: COLOR[c.status] }"
+          :class="[ICON[c.status], TONE[c.status], 'mt-0.5 w-4 text-center']"
         />
         <div class="flex flex-col">
-          <span class="text-sm font-medium">{{ c.label }}</span>
-          <span
-            v-if="c.detail"
-            class="text-xs break-all"
-            style="opacity: 0.7"
-            >{{ c.detail }}</span
-          >
+          <span class="text-caption font-medium">{{ c.label }}</span>
+          <span v-if="c.detail" class="text-caption text-fg-subtle break-all">{{
+            c.detail
+          }}</span>
         </div>
       </div>
-      <p v-if="checks.length === 0" class="text-sm" style="opacity: 0.7">
+      <p v-if="checks.length === 0" class="text-caption text-fg-subtle">
         No checks run yet.
       </p>
     </div>

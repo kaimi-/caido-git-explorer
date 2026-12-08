@@ -40,8 +40,8 @@ export type HttpFsOptions = {
   /** Directory listings to synthesize, keyed by path (e.g. refs/*, objects/pack). */
   syntheticDirs?: Record<string, string[]>;
   /** Lazy directory discovery (from info/refs, packed-refs, info/packs). Returns
-   * a listing, or null when the path is not one it synthesizes. */
-  discover?: (path: string) => Promise<string[] | null>;
+   * a listing, or undefined when the path is not one it synthesizes. */
+  discover?: (path: string) => Promise<string[] | undefined>;
 };
 
 export type PromiseFs = {
@@ -92,11 +92,12 @@ export function createHttpFs(
     opts?: { encoding?: string } | string,
   ): Promise<Uint8Array | string> => {
     const result = await fetcher(normalize(path));
-    if (result.bytes == null) {
+    if (!result.bytes) {
       throw fsError("ENOENT", `no such file or directory: ${path}`);
     }
     const encoding = typeof opts === "string" ? opts : opts?.encoding;
-    if (encoding) return new TextDecoder().decode(result.bytes);
+    if (encoding !== undefined && encoding !== "")
+      return new TextDecoder().decode(result.bytes);
     return result.bytes;
   };
 
@@ -132,7 +133,7 @@ export function createHttpFs(
       return dirStats();
     }
     const result = await fetcher(key);
-    if (result.bytes == null) {
+    if (!result.bytes) {
       throw fsError("ENOENT", `no such file or directory: ${path}`);
     }
     return fileStats(result.byteLength);

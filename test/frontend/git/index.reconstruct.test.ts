@@ -16,7 +16,7 @@ function serverFetcher(base: string): GitFetcher {
     if (range) headers["Range"] = `bytes=${range[0]}-${range[1]}`;
     const res = await fetch(`${base}/${path}`, { headers });
     if (res.status === 404 || res.status === 401) {
-      return { bytes: null, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return {

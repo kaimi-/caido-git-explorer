@@ -10,22 +10,16 @@
  *   - a concurrency semaphore bounding parallel sends per registry,
  *   - cancellation: `disconnect` rejects every pending fetch for the repo.
  */
-import type { AuthTemplate } from "shared";
+import type { AuthTemplate, CacheStats } from "shared";
 
 import { type AuthContext, hashAuth, normalizeAuth } from "./auth";
-import type { createCache } from "./cache";
+import type { Cache } from "./cache";
 import {
-  type createTransport,
   type FetchOptions,
   type FetchOutcome,
   resolveUrl,
+  type Transport,
 } from "./transport";
-
-type Transport = Pick<
-  ReturnType<typeof createTransport>,
-  "fetchPath" | "probeRange"
->;
-type Cache = ReturnType<typeof createCache>;
 
 export type RegistryCfg = { concurrency: number };
 
@@ -34,6 +28,19 @@ export type RepoHandle = { repoId: string; baseUrl: string };
 export type RegistryFetchResult = FetchOutcome & {
   cacheHit: boolean;
   url: string;
+};
+
+/** The registry's interface (see the module comment). */
+export type Registry = {
+  connect: (baseUrl: string, auth?: AuthTemplate) => Promise<RepoHandle>;
+  fetchGitPath: (
+    repoId: string,
+    path: string,
+    opts?: FetchOptions,
+  ) => Promise<RegistryFetchResult>;
+  disconnect: (repoId: string) => void;
+  stats: (repoId: string) => Promise<CacheStats>;
+  clear: (repoId?: string) => Promise<void>;
 };
 
 /** Canonical form of a base URL for identity: trimmed, no trailing slash or `.git`. */
@@ -96,16 +103,13 @@ export function createRegistry(
   transport: Transport,
   cache: Cache,
   cfg: RegistryCfg,
-) {
+): Registry {
   type Entry = { baseUrl: string; auth: AuthContext; token: AbortToken };
   const repos = new Map<string, Entry>();
   const inflight = new Map<string, Promise<RegistryFetchResult>>();
   const sem = createSemaphore(cfg.concurrency);
 
-  async function connect(
-    baseUrl: string,
-    auth?: AuthTemplate,
-  ): Promise<RepoHandle> {
+  function connect(baseUrl: string, auth?: AuthTemplate): Promise<RepoHandle> {
     const authCtx = normalizeAuth(auth, baseUrl);
     const canonical = normalizeUrl(baseUrl);
     const repoId = `${hashAuth(authCtx)}@${canonical}`;
@@ -114,7 +118,7 @@ export function createRegistry(
       auth: authCtx,
       token: createAbortToken(),
     });
-    return { repoId, baseUrl: canonical };
+    return Promise.resolve({ repoId, baseUrl: canonical });
   }
 
   function cacheKeyFor(path: string, opts: FetchOptions): string {
@@ -188,11 +192,11 @@ export function createRegistry(
     }
   }
 
-  function stats(repoId: string) {
+  function stats(repoId: string): Promise<CacheStats> {
     return cache.stats(repoId);
   }
 
-  function clear(repoId?: string) {
+  function clear(repoId?: string): Promise<void> {
     return cache.clear(repoId);
   }
 

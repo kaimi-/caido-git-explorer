@@ -10,7 +10,7 @@ import type { TreeNode } from "@/state/repo";
  * directories, a file-type icon, the name, and an availability dot. Purely
  * presentational — all interaction is emitted to the container.
  */
-const props = defineProps<{
+const { node, depth, expanded, selected } = defineProps<{
   node: TreeNode;
   depth: number;
   expanded: boolean;
@@ -22,33 +22,30 @@ const emit = defineEmits<{
   (e: "contextmenu", payload: { node: TreeNode; event: MouseEvent }): void;
 }>();
 
-const badge = computed(() => availabilityBadge(props.node.availability));
-const icon = computed(() => fileIcon(props.node));
-const indent = computed(() => `${props.depth * 14 + 6}px`);
+const badge = computed(() => availabilityBadge(node.availability));
+const icon = computed(() => fileIcon(node));
+const indent = computed(() => `${depth * 14 + 6}px`);
 </script>
 
 <template>
   <div
-    class="flex items-center gap-1.5 py-0.5 pr-2 cursor-pointer text-sm select-none"
-    :style="{
-      paddingLeft: indent,
-      background: selected ? 'rgba(74,144,217,0.18)' : 'transparent',
-    }"
+    class="flex items-center gap-1.5 py-0.5 pr-2 cursor-pointer text-caption select-none"
+    :class="selected ? 'bg-surface-selected' : 'hover:bg-surface-hover'"
+    :style="{ paddingLeft: indent }"
     @click="emit('activate', node)"
     @contextmenu.prevent="emit('contextmenu', { node, event: $event })"
   >
     <i
       v-if="node.type === 'tree'"
-      class="w-3 text-center text-xs"
+      class="w-3 text-center text-caption text-fg-subtle"
       :class="expanded ? 'fas fa-chevron-down' : 'fas fa-chevron-right'"
-      style="opacity: 0.7"
     />
     <span v-else class="w-3" />
-    <i :class="[icon, 'w-4 text-center']" style="opacity: 0.85" />
+    <i :class="[icon, 'w-4 text-center text-fg-subtle']" />
     <span class="truncate flex-1">{{ node.name }}</span>
-    <i
-      class="fas fa-circle text-[6px]"
-      :style="{ color: badge.color }"
+    <span
+      class="inline-block size-1.5 shrink-0 rounded-full bg-current"
+      :class="badge.cls"
       :title="badge.label"
     />
   </div>

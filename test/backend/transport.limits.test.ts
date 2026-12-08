@@ -33,7 +33,7 @@ describe("transport response caps", () => {
     const s = await serve({ root: join(root, "loose") });
     const t = createTransport(fakeSend(), { maxResponseBytes: 10 });
     const r = await t.fetchPath(s.url, ".git/HEAD");
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(r.error).toBeTruthy();
     expect(r.byteLength).toBe(0);
   });
@@ -45,7 +45,7 @@ describe("transport response caps", () => {
     });
     const t = createTransport(fakeSend(), { maxResponseBytes: 10 });
     const r = await t.fetchPath(s.url, ".git/HEAD");
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(r.error).toBeTruthy();
   });
 
@@ -53,7 +53,7 @@ describe("transport response caps", () => {
     const s = await serve({ root: join(root, "loose") });
     const t = createTransport(fakeSend(), { maxResponseBytes: 1_000_000 });
     const r = await t.fetchPath(s.url, ".git/HEAD");
-    expect(r.bytes).not.toBeNull();
+    expect(r.bytes).toBeDefined();
     expect(r.error).toBeUndefined();
     expect(r.bytes!.length).toBe(21);
   });

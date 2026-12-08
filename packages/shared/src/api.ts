@@ -15,8 +15,8 @@ export type AuthTemplate = {
 export type HeadProbe = {
   status: number;
   headers: Record<string, string[]>;
-  /** base64 of the raw response body, or null when there was no body. */
-  b64: string | null;
+  /** base64 of the raw response body; absent when there was no body. */
+  b64?: string;
 };
 
 /**
@@ -24,7 +24,8 @@ export type HeadProbe = {
  * `RpcFetchResult`; the body crosses the RPC boundary as base64.
  */
 export type FetchResult = {
-  b64: string | null;
+  /** base64 body; absent when the path is not available (non-200/206 or empty). */
+  b64?: string;
   status: number;
   byteLength: number;
   cacheHit: boolean;
@@ -82,11 +83,11 @@ export type API = {
     range?: [number, number],
   ) => Promise<Result<FetchResult>>;
   /** Drop a repo's registration and cancel its pending fetches. */
-  disconnectRepo: (repoId: string) => Promise<Result<null>>;
+  disconnectRepo: (repoId: string) => Promise<Result<void>>;
   /** Cache statistics for a connected repo. */
   cacheStats: (repoId: string) => Promise<Result<CacheStats>>;
   /** Clear one repo's cache, or (no arg) every repo's cache. */
-  clearCache: (repoId?: string) => Promise<Result<null>>;
+  clearCache: (repoId?: string) => Promise<Result<void>>;
   /** Export decoded entries to the plugin data directory (implemented in Phase 10). */
   exportToDataDir: (
     repoId: string,

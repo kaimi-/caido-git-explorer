@@ -9,14 +9,14 @@ import { ref } from "vue";
  */
 export type PendingOpen = { baseUrl: string; auth?: AuthTemplate };
 
-export const pendingOpen = ref<PendingOpen | null>(null);
+export const pendingOpen = ref<PendingOpen>();
 
 export function requestOpen(open: PendingOpen): void {
   pendingOpen.value = open;
 }
 
-export function consumePendingOpen(): PendingOpen | null {
+export function consumePendingOpen(): PendingOpen | undefined {
   const v = pendingOpen.value;
-  pendingOpen.value = null;
+  pendingOpen.value = undefined;
   return v;
 }

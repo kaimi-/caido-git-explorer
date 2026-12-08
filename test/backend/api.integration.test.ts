@@ -59,14 +59,14 @@ describe("production RPC API", () => {
     const { backend, logs } = makeBackend();
 
     const handle = unwrap<{ repoId: string }>(await backend.connectRepo(s.url));
-    const res = unwrap<{ b64: string | null; status: number; cacheHit: boolean }>(
+    const res = unwrap<{ b64?: string; status: number; cacheHit: boolean }>(
       await backend.fetchGitPath(handle.repoId, ".git/HEAD"),
     );
 
     const expected = readFileSync(join(root, "loose", ".git", "HEAD"));
     expect(res.status).toBe(200);
     expect(res.cacheHit).toBe(false);
-    expect(res.b64).not.toBeNull();
+    expect(res.b64).toBeDefined();
     expect(Buffer.from(res.b64 as string, "base64").equals(expected)).toBe(true);
 
     // One fetch:log with the documented payload shape.

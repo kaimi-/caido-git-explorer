@@ -85,12 +85,6 @@ const TYPE_NUM: Record<GitTypeName, number> = {
   blob: 3,
   tag: 4,
 };
-const TYPE_NAME_BY_NUM: Record<number, GitTypeName> = {
-  1: "commit",
-  2: "tree",
-  3: "blob",
-  4: "tag",
-};
 
 function loosePath(oid: string): string {
   return `.git/objects/${oid.slice(0, 2)}/${oid.slice(2)}`;
@@ -113,14 +107,14 @@ async function deflateZlib(raw: Uint8Array): Promise<Uint8Array> {
 }
 
 /** Parse a loose object's inflated bytes: "<type> <size>\0<content>". */
-function unwrapLoose(inflated: Uint8Array): ResolvedObject | null {
+function unwrapLoose(inflated: Uint8Array): ResolvedObject | undefined {
   const sp = inflated.indexOf(0x20);
   const nul = inflated.indexOf(0x00, sp + 1);
-  if (sp < 0 || nul < 0) return null;
+  if (sp < 0 || nul < 0) return undefined;
   const type = new TextDecoder().decode(
     inflated.subarray(0, sp),
   ) as GitTypeName;
-  if (!(type in TYPE_NUM)) return null;
+  if (!(type in TYPE_NUM)) return undefined;
   return { type, data: inflated.subarray(nul + 1) };
 }
 
@@ -144,8 +138,8 @@ export function createObjectSource(
   const maxPackBytes = cfg.maxPackBytes ?? DEFAULT_MAX_PACK_BYTES;
   const maxObjectBytes = cfg.maxObjectBytes;
 
-  let packs: Map<string, PackState> | null = null;
-  let loadPromise: Promise<void> | null = null;
+  let packs: Map<string, PackState> | undefined;
+  let loadPromise: Promise<void> | undefined;
 
   async function loadPacks(): Promise<void> {
     const next = new Map<string, PackState>();
@@ -174,7 +168,7 @@ export function createObjectSource(
   function ensurePacks(): Promise<void> {
     if (packs) return Promise.resolve();
     if (!loadPromise)
-      loadPromise = loadPacks().finally(() => (loadPromise = null));
+      loadPromise = loadPacks().finally(() => (loadPromise = undefined));
     return loadPromise;
   }
 
@@ -226,15 +220,15 @@ export function createObjectSource(
         for (const entry of packs!.values()) {
           if (entry.idx.byOid(oid)) return sourceFor(entry);
         }
-        return null;
+        return undefined;
       },
       readLoose: async (oid) => {
         const r = await fetcher(loosePath(oid));
-        if (!r.bytes) return null;
+        if (!r.bytes) return undefined;
         try {
           return unwrapLoose(await inflateZlib(r.bytes));
         } catch {
-          return null;
+          return undefined;
         }
       },
       maxDeltaDepth,
@@ -259,7 +253,7 @@ export function createObjectSource(
     let result = await resolveVerified(buildSources(), oid);
     if ("unavailable" in result) {
       const pending = [...packs!.values()].filter(
-        (p) => p.needsWholePack && !p.whole,
+        (p) => p.needsWholePack === true && p.whole === undefined,
       );
       if (pending.length) {
         let entered = false;
@@ -309,7 +303,9 @@ export function createObjectSource(
       }
       const synthetic = await synthLoose(resolved.type, resolved.data);
       const encoding = typeof opts === "string" ? opts : opts?.encoding;
-      return encoding ? new TextDecoder().decode(synthetic) : synthetic;
+      return encoding !== undefined && encoding !== ""
+        ? new TextDecoder().decode(synthetic)
+        : synthetic;
     };
 
     // Keep the pack directory empty for isomorphic-git while the ranged reader
@@ -329,8 +325,8 @@ export function createObjectSource(
   }
 
   function reset(): void {
-    packs = null;
-    loadPromise = null;
+    packs = undefined;
+    loadPromise = undefined;
   }
 
   return { readObject, readPacked, mountInto, reset };

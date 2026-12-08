@@ -100,7 +100,7 @@ function fakeEngine() {
         ".git/index": Uint8Array.from([0x44, 0x49, 0x00, 0x52]),
       };
       const b = files[path];
-      return b ? { bytes: b, status: 200 } : { bytes: null, status: 404 };
+      return b ? { bytes: b, status: 200 } : { bytes: undefined, status: 404 };
     },
   };
   return { engine, treeReads, blobReads };
@@ -169,7 +169,7 @@ describe("repo store", () => {
     expect(blobReads).toEqual(["bread"]);
     expect(store.openFile.value?.path).toBe("README.md");
     expect(store.openFile.value?.oid).toBe("bread");
-    expect(store.openFile.value?.bytes).not.toBeNull();
+    expect(store.openFile.value?.bytes).toBeDefined();
     expect(store.tree.get("README.md")?.availability).toBe("available");
   });
 
@@ -278,7 +278,7 @@ describe("repo store", () => {
     const idxEngine: StoreEngine = {
       ...engine,
       async connect(): Promise<ConnectInfo> {
-        return { headRef: null, headOid: null, objectFormat: "sha1" };
+        return { headRef: undefined, headOid: undefined, objectFormat: "sha1" };
       },
       async resolveRef() {
         throw new Error("no refs");
@@ -365,17 +365,17 @@ describe("repo store", () => {
 
     await store.showDiff("README.md", "cA", "cB");
     const d = store.diff.value!;
-    expect(d.error).toBeNull();
-    expect(d.result).not.toBeNull();
+    expect(d.error).toBeUndefined();
+    expect(d.result).toBeDefined();
     expect(blobReads).toEqual(["cA", "cB"]); // exactly the two revisions
     if (d.result && !d.result.binary) {
       expect(d.result.rows.some((r) => r.type === "add" && r.text === "line3")).toBe(true);
     }
 
     store.clearDiff();
-    expect(store.diff.value).toBeNull();
+    expect(store.diff.value).toBeUndefined();
     store.clearFileHistory();
-    expect(store.fileHistoryPath.value).toBeNull();
+    expect(store.fileHistoryPath.value).toBeUndefined();
   });
 
   it("caps an export by total bytes and marks it truncated", async () => {

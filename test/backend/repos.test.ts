@@ -44,7 +44,7 @@ afterAll(async () => {
 });
 
 const HEAD = ".git/HEAD";
-const dec = (b: Uint8Array | null) => new TextDecoder().decode(b ?? new Uint8Array(0));
+const dec = (b: Uint8Array | undefined) => new TextDecoder().decode(b ?? new Uint8Array(0));
 
 describe("repo registry", () => {
   it("serves from cache on the second fetch (no new server request)", async () => {

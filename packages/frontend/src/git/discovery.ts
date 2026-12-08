@@ -19,7 +19,7 @@ export function parseInfoRefs(text: string): RefEntry[] {
   const out: RefEntry[] = [];
   for (const line of text.split("\n")) {
     const m = /^([0-9a-f]{40,64})\t(.+?)(\^\{\})?$/.exec(line.trim());
-    if (m && !m[3]) out.push({ oid: m[1]!, name: m[2]! });
+    if (m && m[3] === undefined) out.push({ oid: m[1]!, name: m[2]! });
   }
   return out;
 }
@@ -47,22 +47,26 @@ export function parseInfoPacks(text: string): string[] {
   return names;
 }
 
+/** A text file's contents; undefined when it is missing or empty. */
 async function fetchText(
   fetcher: GitFetcher,
   path: string,
-): Promise<string | null> {
+): Promise<string | undefined> {
   const r = await fetcher(path);
-  return r.bytes ? new TextDecoder().decode(r.bytes) : null;
+  if (!r.bytes) return undefined;
+  const text = new TextDecoder().decode(r.bytes);
+  return text === "" ? undefined : text;
 }
 
 /** All refs known from `info/refs` + `packed-refs` (deduped, info wins). */
 async function discoverRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
   const byName = new Map<string, string>();
   const packed = await fetchText(fetcher, ".git/packed-refs");
-  if (packed)
+  if (packed !== undefined)
     for (const r of parsePackedRefs(packed)) byName.set(r.name, r.oid);
   const info = await fetchText(fetcher, ".git/info/refs");
-  if (info) for (const r of parseInfoRefs(info)) byName.set(r.name, r.oid);
+  if (info !== undefined)
+    for (const r of parseInfoRefs(info)) byName.set(r.name, r.oid);
   return [...byName].map(([name, oid]) => ({ name, oid }));
 }
 
@@ -92,17 +96,18 @@ export async function bootstrapRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
   const toProbe = new Set(CANDIDATE_REFS);
 
   const head = await fetchText(fetcher, ".git/HEAD");
-  if (head) {
+  if (head !== undefined) {
     const m = /^ref:\s+(\S+)/.exec(head.trim());
     if (m) toProbe.add(m[1]!);
   }
 
   const packed = await fetchText(fetcher, ".git/packed-refs");
-  if (packed) for (const r of parsePackedRefs(packed)) found.set(r.name, r.oid);
+  if (packed !== undefined)
+    for (const r of parsePackedRefs(packed)) found.set(r.name, r.oid);
 
   for (const ref of toProbe) {
     const txt = await fetchText(fetcher, `.git/${ref}`);
-    if (!txt) continue;
+    if (txt === undefined) continue;
     const t = txt.trim();
     if (/^[0-9a-f]{40,64}$/.test(t)) {
       found.set(ref, t);
@@ -111,7 +116,7 @@ export async function bootstrapRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
     const sym = /^ref:\s+(\S+)/.exec(t);
     if (sym) {
       const target = await fetchText(fetcher, `.git/${sym[1]}`);
-      if (target && /^[0-9a-f]{40,64}$/.test(target.trim())) {
+      if (target !== undefined && /^[0-9a-f]{40,64}$/.test(target.trim())) {
         found.set(sym[1]!, target.trim());
       }
     }
@@ -122,17 +127,17 @@ export async function bootstrapRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
 /** Pack base names published in `objects/info/packs`. */
 async function discoverPacks(fetcher: GitFetcher): Promise<string[]> {
   const text = await fetchText(fetcher, ".git/objects/info/packs");
-  return text ? parseInfoPacks(text) : [];
+  return text !== undefined ? parseInfoPacks(text) : [];
 }
 
 /**
- * Synthesize a directory listing for a `.git`-relative path, or null when this
+ * Synthesize a directory listing for a `.git`-relative path, or undefined when this
  * path is not one we synthesize (the caller then falls back to ENOENT).
  */
 export async function synthesizeReaddir(
   fetcher: GitFetcher,
   path: string,
-): Promise<string[] | null> {
+): Promise<string[] | undefined> {
   const key = path
     .replace(/^\.\//, "")
     .replace(/^\.git\//, "")
@@ -146,12 +151,12 @@ export async function synthesizeReaddir(
       ? "refs/heads/"
       : key === "refs/tags"
         ? "refs/tags/"
-        : null;
-  if (refPrefix) {
+        : undefined;
+  if (refPrefix !== undefined) {
     const refs = await discoverRefs(fetcher);
     return refs
       .filter((r) => r.name.startsWith(refPrefix))
       .map((r) => r.name.slice(refPrefix.length));
   }
-  return null;
+  return undefined;
 }

@@ -56,10 +56,10 @@ describe("parseIdx (v2)", () => {
     const idx = parseIdx(idxBytes);
     for (const row of verifyPack(idxPath)) {
       const found = idx.byOid(row.oid);
-      expect(found, `oid ${row.oid} should be in the idx`).not.toBeNull();
+      expect(found, `oid ${row.oid} should be in the idx`).toBeDefined();
       expect(found!.offset).toBe(row.offset);
     }
-    expect(idx.byOid("0".repeat(40))).toBeNull();
+    expect(idx.byOid("0".repeat(40))).toBeUndefined();
   });
 
   it("packChecksum matches the idx trailer and the pack's own trailing hash", async () => {

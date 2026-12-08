@@ -84,13 +84,13 @@ describe("matchesFilter", () => {
 });
 
 describe("availabilityBadge", () => {
-  it("gives a distinct badge per availability state", () => {
-    const colors = new Set(
-      (["available", "unavailable", "cached", "not-retrieved"] as const).map(
-        (a) => availabilityBadge(a).color,
-      ),
+  it("gives a distinct badge per availability state, coloured by Caido tokens", () => {
+    const classes = (["available", "unavailable", "cached", "not-retrieved"] as const).map(
+      (a) => availabilityBadge(a).cls,
     );
-    expect(colors.size).toBe(4);
+    expect(new Set(classes).size).toBe(4);
+    // Token utilities (not hex) so the badge follows Caido's light/dark theme.
+    for (const cls of classes) expect(cls).toMatch(/^text-fg-[a-z]+$/);
     expect(availabilityBadge("unavailable").label).toMatch(/unavail/i);
   });
 });

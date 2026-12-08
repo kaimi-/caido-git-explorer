@@ -7,8 +7,8 @@
 import { b64ToBytes } from "./bytes";
 
 export type GitFetchResult = {
-  /** Decoded response body, or null when the path was not found / not an object. */
-  bytes: Uint8Array | null;
+  /** Decoded response body; undefined when the path was not found / not an object. */
+  bytes: Uint8Array | undefined;
   status: number;
   byteLength: number;
   cacheHit: boolean;
@@ -23,7 +23,8 @@ export type GitFetcher = (
 
 /** Shape returned by the backend `fetchGitPath` RPC (base64-encoded body). */
 export type RpcFetchResult = {
-  b64: string | null;
+  /** Absent when the path is not available (JSON drops undefined over RPC). */
+  b64?: string;
   status: number;
   byteLength: number;
   cacheHit: boolean;
@@ -37,7 +38,8 @@ export function rpcFetcher(
   return async (path, range) => {
     const r = await call(path, range);
     return {
-      bytes: r.b64 == null ? null : b64ToBytes(r.b64),
+      // Checked by type, not against undefined: this crosses the RPC boundary.
+      bytes: typeof r.b64 === "string" ? b64ToBytes(r.b64) : undefined,
       status: r.status,
       byteLength: r.byteLength,
       cacheHit: r.cacheHit,

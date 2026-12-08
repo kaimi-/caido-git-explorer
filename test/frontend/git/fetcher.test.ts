@@ -24,16 +24,16 @@ describe("rpcFetcher", () => {
     expect(r.fromRange).toBe(true);
   });
 
-  it("maps a null body to null bytes", async () => {
+  it("maps a missing body to undefined bytes", async () => {
+    // JSON over the RPC boundary drops undefined fields: no `b64` key at all.
     const fetcher = rpcFetcher(async () => ({
-      b64: null,
       status: 404,
       byteLength: 0,
       cacheHit: false,
       fromRange: false,
     }));
     const r = await fetcher("objects/ab/cd");
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(r.status).toBe(404);
   });
 });

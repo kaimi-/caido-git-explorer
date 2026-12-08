@@ -50,7 +50,8 @@ export type FetchOptions = {
 
 /** The transport's result for one `.git`-relative path. */
 export type FetchOutcome = {
-  bytes: Uint8Array | null;
+  /** Object bytes; undefined when the path is not available. */
+  bytes: Uint8Array | undefined;
   status: number;
   headers: Record<string, string[]>;
   byteLength: number;
@@ -146,19 +147,29 @@ function looksLikeHtml(
   );
 }
 
-function resolveLocation(loc: string, base: string): string | null {
+function resolveLocation(loc: string, base: string): string | undefined {
   try {
     return new URL(loc, base).toString();
   } catch {
-    return null;
+    return undefined;
   }
 }
 
+/** The transport's interface: one `.git`-relative fetch, and a Range probe. */
+export type Transport = {
+  fetchPath: (
+    baseUrl: string,
+    path: string,
+    opts?: FetchOptions,
+  ) => Promise<FetchOutcome>;
+  probeRange: (baseUrl: string, path: string) => Promise<boolean>;
+};
+
 /** Build a transport bound to a `RawSend` and config. */
-export function createTransport(send: RawSend, cfg: TransportCfg) {
+export function createTransport(send: RawSend, cfg: TransportCfg): Transport {
   function notAnObject(res: RawResponse): FetchOutcome {
     return {
-      bytes: null,
+      bytes: undefined,
       status: res.status,
       headers: res.headers,
       byteLength: 0,
@@ -169,7 +180,7 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
 
   function tooLarge(res: RawResponse): FetchOutcome {
     return {
-      bytes: null,
+      bytes: undefined,
       status: res.status,
       headers: res.headers,
       byteLength: 0,
@@ -180,9 +191,9 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
 
   /** Reject (before using any bytes) a response too large to accept. */
   function overCap(res: RawResponse): boolean {
-    if (res.aborted) return true;
+    if (res.aborted === true) return true;
     const cl = header(res.headers, "content-length");
-    if (cl && Number(cl) > cfg.maxResponseBytes) return true;
+    if (cl !== undefined && Number(cl) > cfg.maxResponseBytes) return true;
     return res.bytes.length > cfg.maxResponseBytes;
   }
 
@@ -218,8 +229,9 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
     // followed (and auth would be stripped anyway).
     if (REDIRECT_STATUSES.has(res.status)) {
       const loc = header(res.headers, "location");
-      const target = loc ? resolveLocation(loc, url) : null;
-      if (!target || !sameOrigin(url, target)) return notAnObject(res);
+      const target = loc !== undefined ? resolveLocation(loc, url) : undefined;
+      if (target === undefined || !sameOrigin(url, target))
+        return notAnObject(res);
       res = await sendOnce(target, opts);
       if (REDIRECT_STATUSES.has(res.status)) return notAnObject(res);
     }
@@ -232,7 +244,7 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
 
     const fromRange = res.status === 206;
     return {
-      bytes: content && res.bytes.length > 0 ? res.bytes : null,
+      bytes: content && res.bytes.length > 0 ? res.bytes : undefined,
       status: res.status,
       headers: res.headers,
       byteLength: content ? res.bytes.length : 0,
@@ -255,7 +267,7 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
 
 /**
  * Map an HTTP response to the RPC `FetchResult` (base64 body). Only 200 and 206
- * carry object bytes; every other status yields a null body so the frontend
+ * carry object bytes; every other status yields no body so the frontend
  * fetcher reports ENOENT. Load-bearing: the git engine probes many non-existent
  * paths and relies on "not found" to fall through (loose → packed,
  * ref → packed-refs). Feeding an error page's bytes to the inflater instead
@@ -268,7 +280,7 @@ export function toFetchResult(
 ): FetchResult {
   const hasBody = isContentStatus(status) && body.length > 0;
   return {
-    b64: hasBody ? bytesToB64(body) : null,
+    b64: hasBody ? bytesToB64(body) : undefined,
     status,
     byteLength: isContentStatus(status) ? body.length : 0,
     cacheHit: false,

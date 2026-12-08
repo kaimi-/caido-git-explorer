@@ -29,8 +29,8 @@ import type { RepoStore } from "@/state/repo";
  * dump, or pretty-printed JSON. Copy and download act on the decoded bytes.
  * Content is only ever displayed as text, never as HTML and never executed.
  */
-const props = defineProps<{ store: RepoStore }>();
-const file = computed(() => props.store.openFile.value);
+const { store } = defineProps<{ store: RepoStore }>();
+const file = computed(() => store.openFile.value);
 
 const binary = computed(() => {
   const b = file.value?.bytes;
@@ -54,7 +54,7 @@ watch(
 
 const json = computed(() => prettyJson(text.value));
 const historyOpen = ref(false);
-const oidShort = computed(() => shortOid(file.value?.oid ?? null));
+const oidShort = computed(() => shortOid(file.value?.oid));
 const sourceLabel = computed(() =>
   file.value?.source === "index" ? "from index" : "from commit",
 );
@@ -95,13 +95,12 @@ const viewLabel: Record<ViewMode, string> = {
   <div class="flex flex-col h-full min-h-0">
     <template v-if="file">
       <div
-        class="flex items-center gap-3 px-3 py-2 text-xs flex-wrap"
-        style="border-bottom: 1px solid rgba(128, 128, 128, 0.2)"
+        class="flex items-center gap-3 px-3 py-2 text-caption flex-wrap border-b border-line-default"
       >
         <span class="font-medium truncate">{{ file.path }}</span>
-        <code v-if="oidShort" style="opacity: 0.7">{{ oidShort }}</code>
-        <span style="opacity: 0.7">{{ file.size }} bytes</span>
-        <span style="opacity: 0.6">{{ sourceLabel }}</span>
+        <code v-if="oidShort" class="text-fg-subtle">{{ oidShort }}</code>
+        <span class="text-fg-subtle">{{ file.size }} bytes</span>
+        <span class="text-fg-muted">{{ sourceLabel }}</span>
         <Tag v-if="binary" value="binary" severity="secondary" />
         <Tag
           v-if="file.status === 'unavailable'"
@@ -112,8 +111,7 @@ const viewLabel: Record<ViewMode, string> = {
 
       <div
         v-if="file.status !== 'unavailable'"
-        class="flex items-center gap-1 px-3 py-1 text-xs"
-        style="border-bottom: 1px solid rgba(128, 128, 128, 0.15)"
+        class="flex items-center gap-1 px-3 py-1 text-caption border-b border-line-subtle"
       >
         <Button
           v-for="v in views"
@@ -165,11 +163,10 @@ const viewLabel: Record<ViewMode, string> = {
       <div class="flex-1 min-h-0 overflow-hidden">
         <div
           v-if="file.status === 'unavailable'"
-          class="p-4 text-sm"
-          style="color: #d9534f"
+          class="p-4 text-caption text-fg-danger"
         >
           Object could not be retrieved.
-          <span v-if="file.error" style="opacity: 0.8">({{ file.error }})</span>
+          <span v-if="file.error">({{ file.error }})</span>
         </div>
         <HexView v-else-if="mode === 'hex' && file.bytes" :bytes="file.bytes" />
         <SourceView
@@ -180,12 +177,12 @@ const viewLabel: Record<ViewMode, string> = {
         />
         <pre
           v-else-if="mode === 'json'"
-          class="font-mono text-xs overflow-auto h-full p-3"
+          class="font-mono text-caption overflow-auto h-full p-3"
           :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
           >{{ json.text }}</pre>
         <pre
           v-else
-          class="font-mono text-xs overflow-auto h-full p-3"
+          class="font-mono text-caption overflow-auto h-full p-3"
           :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
           >{{ text }}</pre>
       </div>
@@ -193,8 +190,7 @@ const viewLabel: Record<ViewMode, string> = {
 
     <div
       v-else
-      class="flex items-center justify-center h-full text-sm"
-      style="opacity: 0.55"
+      class="flex items-center justify-center h-full text-caption text-fg-muted"
     >
       Select a file to view its contents.
     </div>
@@ -202,7 +198,7 @@ const viewLabel: Record<ViewMode, string> = {
     <FileHistoryDialog
       v-model:visible="historyOpen"
       :store="store"
-      :path="file?.path ?? null"
+      :path="file?.path"
     />
   </div>
 </template>

@@ -19,7 +19,7 @@ function serverFetcher(base: string): GitFetcher {
     if (range) headers["Range"] = `bytes=${range[0]}-${range[1]}`;
     const res = await fetch(`${base}/${path}`, { headers });
     if (res.status === 404 || res.status === 401) {
-      return { bytes: null, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return { bytes, status: res.status, byteLength: bytes.length, cacheHit: false, fromRange: res.status === 206 };
@@ -95,7 +95,7 @@ describe("engine over a loose repository", () => {
     expect(paths).toEqual([looseObjectRequestPath(readme.oid)]);
   });
 
-  it("readGitFile returns raw metadata bytes, or null status for a missing file", async () => {
+  it("readGitFile returns raw metadata bytes, or no bytes for a missing file", async () => {
     const head = await engine.readGitFile(".git/HEAD");
     expect(head.status).toBe(200);
     expect(new TextDecoder().decode(head.bytes!)).toMatch(/^ref: refs\/heads\/main/);
@@ -104,7 +104,7 @@ describe("engine over a loose repository", () => {
     expect(new TextDecoder().decode(config.bytes!)).toContain("[core]");
 
     const missing = await engine.readGitFile(".git/nope");
-    expect(missing.bytes).toBeNull();
+    expect(missing.bytes).toBeUndefined();
     expect(missing.status).toBe(404);
   });
 });

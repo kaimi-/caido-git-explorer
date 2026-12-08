@@ -31,7 +31,7 @@ describe("transport range support", () => {
     const r = await transport.fetchPath(ranged.url, ".git/HEAD", { range: [0, 9] });
     expect(r.status).toBe(206);
     expect(r.fromRange).toBe(true);
-    expect(r.bytes).not.toBeNull();
+    expect(r.bytes).toBeDefined();
     expect(r.bytes!.length).toBe(10);
     expect(new TextDecoder().decode(r.bytes!)).toBe("ref: refs/");
   });
@@ -40,7 +40,7 @@ describe("transport range support", () => {
     const r = await transport.fetchPath(plain.url, ".git/HEAD", { range: [0, 9] });
     expect(r.status).toBe(200);
     expect(r.fromRange).toBe(false);
-    expect(r.bytes).not.toBeNull();
+    expect(r.bytes).toBeDefined();
     expect(r.bytes!.length).toBeGreaterThan(10); // full HEAD, caller must tolerate
   });
 

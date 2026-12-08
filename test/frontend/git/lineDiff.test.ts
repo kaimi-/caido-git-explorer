@@ -13,7 +13,7 @@ describe("lineDiff", () => {
     const rows = lineDiff("a\nc\n", "a\nb\nc\n");
     const add = rows.find((r) => r.type === "add")!;
     expect(add.text).toBe("b");
-    expect(add.aLine).toBeNull();
+    expect(add.aLine).toBeUndefined();
     expect(add.bLine).toBe(2);
   });
 
@@ -22,7 +22,7 @@ describe("lineDiff", () => {
     const del = rows.find((r) => r.type === "del")!;
     expect(del.text).toBe("b");
     expect(del.aLine).toBe(2);
-    expect(del.bLine).toBeNull();
+    expect(del.bLine).toBeUndefined();
   });
 
   it("represents a changed line as a delete followed by an add", () => {

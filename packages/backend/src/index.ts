@@ -24,7 +24,7 @@ export function init(sdk: BackendSDK) {
 
   // `sdk.meta.db()` is async; build the cache/registry/backend once it resolves
   // and have every registered handler await it. Registration itself is sync.
-  let backend: Backend | null = null;
+  let backend: Backend | undefined;
   const ready = (async () => {
     const db = await sdk.meta.db();
     const cache = createCache(db, dataDir, limits);

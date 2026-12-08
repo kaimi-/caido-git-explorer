@@ -16,7 +16,7 @@ function serverFetcher(base: string): GitFetcher {
     if (range) headers["Range"] = `bytes=${range[0]}-${range[1]}`;
     const res = await fetch(`${base}/${path}`, { headers });
     if (res.status >= 400) {
-      return { bytes: null, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return {
@@ -51,7 +51,7 @@ describe("graceful degradation for incomplete repositories", () => {
   it("no-head: HEAD unavailable, but refs are still discovered", async () => {
     const { engine } = await engineFor("no-head");
     const info = await engine.connect();
-    expect(info.headOid).toBeNull(); // HEAD file is gone
+    expect(info.headOid).toBeUndefined(); // HEAD file is gone
     const refs = await engine.listRefs();
     expect(refs.branches).toContain("main"); // found by probing
   });
@@ -80,7 +80,7 @@ describe("graceful degradation for incomplete repositories", () => {
     servers.push(base);
     const blockingFetcher: GitFetcher = async (path, range) => {
       if (path.includes(`${blocked.slice(0, 2)}/${blocked.slice(2)}`)) {
-        return { bytes: null, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
+        return { bytes: undefined, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
       }
       return serverFetcher(base.url)(path, range);
     };

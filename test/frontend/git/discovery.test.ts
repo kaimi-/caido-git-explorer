@@ -18,7 +18,7 @@ function serverFetcher(base: string): GitFetcher {
   return async (path) => {
     const res = await fetch(`${base}/${path}`);
     if (res.status === 404) {
-      return { bytes: null, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return { bytes, status: res.status, byteLength: bytes.length, cacheHit: false, fromRange: false };
@@ -91,8 +91,8 @@ describe("synthesizeReaddir (real fixtures with update-server-info)", () => {
     expect(packs!.some((n) => n.endsWith(".pack"))).toBe(true);
   });
 
-  it("returns null for a path it does not synthesize", async () => {
+  it("returns undefined for a path it does not synthesize", async () => {
     const f = serverFetcher(packedServer.url);
-    expect(await synthesizeReaddir(f, "objects/info")).toBeNull();
+    expect(await synthesizeReaddir(f, "objects/info")).toBeUndefined();
   });
 });

@@ -14,7 +14,7 @@ import { toFetchResult } from "../../../packages/backend/src/transport";
  * Builds a fetcher through the EXACT production mapping: HTTP response ->
  * `toFetchResult` (backend) -> base64 -> `rpcFetcher` (frontend). This mirrors
  * what the real Caido backend does, so it guards the bug the live checkpoint
- * caught: a 404 error page must become "not found" (null body), never bytes the
+ * caught: a 404 error page must become "not found" (no body), never bytes the
  * engine tries to inflate.
  */
 function prodFetcher(base: string): GitFetcher {

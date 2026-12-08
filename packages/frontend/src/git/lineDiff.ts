@@ -8,8 +8,8 @@ import { ResourceLimitError } from "./limits";
 export type DiffRow = {
   type: "ctx" | "del" | "add";
   text: string;
-  aLine: number | null;
-  bLine: number | null;
+  aLine: number | undefined;
+  bLine: number | undefined;
 };
 
 function splitLines(s: string): string[] {
@@ -58,19 +58,19 @@ export function lineDiff(
       i++;
       j++;
     } else if (lcs[i + 1]![j]! >= lcs[i]![j + 1]!) {
-      rows.push({ type: "del", text: A[i]!, aLine: i + 1, bLine: null });
+      rows.push({ type: "del", text: A[i]!, aLine: i + 1, bLine: undefined });
       i++;
     } else {
-      rows.push({ type: "add", text: B[j]!, aLine: null, bLine: j + 1 });
+      rows.push({ type: "add", text: B[j]!, aLine: undefined, bLine: j + 1 });
       j++;
     }
   }
   while (i < n) {
-    rows.push({ type: "del", text: A[i]!, aLine: i + 1, bLine: null });
+    rows.push({ type: "del", text: A[i]!, aLine: i + 1, bLine: undefined });
     i++;
   }
   while (j < m) {
-    rows.push({ type: "add", text: B[j]!, aLine: null, bLine: j + 1 });
+    rows.push({ type: "add", text: B[j]!, aLine: undefined, bLine: j + 1 });
     j++;
   }
   return rows;

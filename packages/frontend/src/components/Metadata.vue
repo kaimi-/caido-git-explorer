@@ -13,54 +13,51 @@ import type { RepoStore } from "@/state/repo";
  * a hex dump for binary files (index), and an "unavailable" note for files the
  * target does not expose. Everything is rendered as text — never raw HTML.
  */
-const props = defineProps<{ store: RepoStore }>();
+const { store } = defineProps<{ store: RepoStore }>();
 
-const selected = ref<string | null>(null);
+const selected = ref<string>();
 const showRaw = ref(false);
 
 onMounted(() => {
-  if (props.store.metadata.value.length === 0) void props.store.loadMetadata();
+  if (store.metadata.value.length === 0) void store.loadMetadata();
 });
 
 watch(
-  () => props.store.metadata.value,
+  () => store.metadata.value,
   (list) => {
-    if (!selected.value && list.length > 0) selected.value = list[0]!.path;
+    if (selected.value === undefined && list.length > 0)
+      selected.value = list[0]!.path;
   },
   { immediate: true },
 );
 
-const current = computed(
-  () =>
-    props.store.metadata.value.find((m) => m.path === selected.value) ?? null,
+const current = computed(() =>
+  store.metadata.value.find((m) => m.path === selected.value),
 );
-const loading = computed(() => props.store.metadataLoading.value);
+const loading = computed(() => store.metadataLoading.value);
 </script>
 
 <template>
   <div class="flex h-full min-h-0">
-    <div
-      class="w-44 overflow-auto"
-      style="border-right: 1px solid rgba(128, 128, 128, 0.2)"
-    >
+    <div class="w-44 overflow-auto border-r border-line-default">
       <div
         v-for="m in store.metadata.value"
         :key="m.path"
-        class="px-3 py-1.5 cursor-pointer text-sm flex items-center gap-2"
-        :style="{
-          background:
-            m.path === selected ? 'rgba(74,144,217,0.18)' : 'transparent',
-          opacity: m.status === 'unavailable' ? 0.5 : 1,
-        }"
+        class="px-3 py-1.5 cursor-pointer text-caption flex items-center gap-2"
+        :class="[
+          m.path === selected
+            ? 'bg-surface-selected'
+            : 'hover:bg-surface-hover',
+          m.status === 'unavailable' ? 'text-fg-muted' : '',
+        ]"
         @click="selected = m.path"
       >
-        <i class="fas fa-file-lines w-4 text-center" style="opacity: 0.7" />
+        <i class="fas fa-file-lines w-4 text-center text-fg-subtle" />
         <span class="truncate">{{ m.label }}</span>
       </div>
       <div
         v-if="loading && store.metadata.value.length === 0"
-        class="px-3 py-2 text-xs"
-        style="opacity: 0.6"
+        class="px-3 py-2 text-caption text-fg-muted"
       >
         <i class="fas fa-spinner fa-spin" /> Loading…
       </div>
@@ -68,8 +65,7 @@ const loading = computed(() => props.store.metadataLoading.value);
 
     <div class="flex-1 min-h-0 flex flex-col">
       <div
-        class="flex items-center gap-2 px-3 py-1.5 text-xs"
-        style="border-bottom: 1px solid rgba(128, 128, 128, 0.2)"
+        class="flex items-center gap-2 px-3 py-1.5 text-caption border-b border-line-default"
       >
         <code v-if="current">{{ current.path }}</code>
         <span class="flex-1" />
@@ -84,20 +80,15 @@ const loading = computed(() => props.store.metadataLoading.value);
       </div>
 
       <div class="flex-1 min-h-0 overflow-auto">
-        <div
-          v-if="loading && !current"
-          class="p-4 text-sm"
-          style="opacity: 0.6"
-        >
+        <div v-if="loading && !current" class="p-4 text-caption text-fg-muted">
           <i class="fas fa-spinner fa-spin" /> Loading metadata…
         </div>
-        <div v-else-if="!current" class="p-4 text-sm" style="opacity: 0.6">
+        <div v-else-if="!current" class="p-4 text-caption text-fg-muted">
           No file selected.
         </div>
         <div
           v-else-if="current.status === 'unavailable'"
-          class="p-4 text-sm"
-          style="opacity: 0.7"
+          class="p-4 text-caption text-fg-subtle"
         >
           <i class="fas fa-circle-minus" /> {{ current.label }} is not available
           on this target.
@@ -108,25 +99,17 @@ const loading = computed(() => props.store.metadataLoading.value);
         />
         <table
           v-else-if="current.config && !showRaw"
-          class="text-xs w-full"
-          style="border-collapse: collapse"
+          class="text-caption w-full border-collapse"
         >
           <tbody>
             <template v-for="section in current.config" :key="section.name">
               <tr>
-                <td
-                  colspan="2"
-                  class="px-3 pt-3 pb-1 font-semibold"
-                  style="opacity: 0.8"
-                >
+                <td colspan="2" class="px-3 pt-3 pb-1 font-bold text-fg-subtle">
                   [{{ section.name }}]
                 </td>
               </tr>
               <tr v-for="entry in section.entries" :key="entry.key">
-                <td
-                  class="px-3 py-0.5 align-top"
-                  style="opacity: 0.7; width: 40%"
-                >
+                <td class="px-3 py-0.5 align-top w-2/5 text-fg-subtle">
                   {{ entry.key }}
                 </td>
                 <td class="px-3 py-0.5 font-mono break-all">
@@ -138,7 +121,7 @@ const loading = computed(() => props.store.metadataLoading.value);
         </table>
         <pre
           v-else
-          class="font-mono text-xs p-3 whitespace-pre-wrap break-all"
+          class="font-mono text-caption p-3 whitespace-pre-wrap break-all"
           >{{ current.text }}</pre>
       </div>
     </div>

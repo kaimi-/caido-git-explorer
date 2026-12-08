@@ -25,7 +25,7 @@ export type ConfigSection = { name: string; entries: ConfigEntry[] };
  */
 export function parseGitConfig(text: string): ConfigSection[] {
   const sections: ConfigSection[] = [];
-  let current: ConfigSection | null = null;
+  let current: ConfigSection | undefined;
   for (const raw of text.split("\n")) {
     const line = raw.trim();
     if (!line || line.startsWith("#") || line.startsWith(";")) continue;

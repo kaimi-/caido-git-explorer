@@ -9,7 +9,7 @@ const fetcher: GitFetcher = async (path) => {
   if (path === ".git/HEAD") {
     return { bytes: headBytes, status: 200, byteLength: headBytes.length, cacheHit: false, fromRange: false };
   }
-  return { bytes: null, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
+  return { bytes: undefined, status: 404, byteLength: 0, cacheHit: false, fromRange: false };
 };
 
 describe("httpFs", () => {

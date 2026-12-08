@@ -20,8 +20,7 @@ import type { RepoStore } from "@/state/repo";
  * refresh / clear-cache controls. All behavior lives in `toolbarModel.ts`
  * (unit-tested); this file only binds it to PrimeVue widgets and the store.
  */
-const props = defineProps<{ store: RepoStore }>();
-const store = props.store;
+const { store } = defineProps<{ store: RepoStore }>();
 
 const urlInput = ref(store.repo.value?.baseUrl ?? "");
 
@@ -29,7 +28,7 @@ const urlInput = ref(store.repo.value?.baseUrl ?? "");
 watch(
   () => store.repo.value?.baseUrl,
   (b) => {
-    if (b) urlInput.value = b;
+    if (b !== undefined && b !== "") urlInput.value = b;
   },
 );
 
@@ -62,10 +61,7 @@ function onSelectRef(value: string): void {
 </script>
 
 <template>
-  <div
-    class="flex flex-col gap-2 p-3"
-    style="border-bottom: 1px solid rgba(128, 128, 128, 0.25)"
-  >
+  <div class="flex flex-col gap-2 p-3 border-b border-line-default">
     <div class="flex gap-2 items-center flex-wrap">
       <InputText
         v-model="urlInput"
@@ -83,7 +79,7 @@ function onSelectRef(value: string): void {
       />
       <template v-else>
         <Select
-          :model-value="store.currentRef.value ?? undefined"
+          :model-value="store.currentRef.value"
           :options="refOptions"
           option-label="label"
           option-value="value"
@@ -112,7 +108,7 @@ function onSelectRef(value: string): void {
       </template>
     </div>
 
-    <div class="flex gap-3 items-center text-xs" style="opacity: 0.85">
+    <div class="flex gap-3 items-center text-caption text-fg-subtle">
       <Tag :value="chip.label" :severity="chip.severity" />
       <span v-if="head" class="flex gap-2 items-center">
         <i class="fas fa-code-branch" />

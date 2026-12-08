@@ -16,7 +16,7 @@ function serverFetcher(base: string): GitFetcher {
     if (range) headers["Range"] = `bytes=${range[0]}-${range[1]}`;
     const res = await fetch(`${base}/${path}`, { headers });
     if (res.status === 404 || res.status === 401) {
-      return { bytes: null, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
+      return { bytes: undefined, status: res.status, byteLength: 0, cacheHit: false, fromRange: false };
     }
     const bytes = new Uint8Array(await res.arrayBuffer());
     return {
@@ -70,7 +70,7 @@ describe("createObjectSource", () => {
     const server = await startServer({ root: packedDir, range: false });
     try {
       const fetcher = serverFetcher(server.url);
-      let confirmed: { name: string; size: number } | null = null;
+      let confirmed: { name: string; size: number } | undefined;
       const source = createObjectSource(fetcher, {
         maxPackBytes: 50 * 1024 * 1024,
         confirmWholePack: (name, size) => {
@@ -84,7 +84,7 @@ describe("createObjectSource", () => {
       expect("type" in r && r.type).toBe("blob");
       if ("type" in r) expect(r.data).toEqual(bytes);
 
-      expect(confirmed, "whole-pack confirmation should have been requested").not.toBeNull();
+      expect(confirmed, "whole-pack confirmation should have been requested").toBeDefined();
       // Exactly one .pack GET: the ranged request the server answered with the
       // full 200 body. Subsequent slices are served from memory, not the wire.
       const packGets = server.requests().filter((q) => q.path.endsWith(".pack"));

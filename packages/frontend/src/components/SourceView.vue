@@ -23,7 +23,7 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { onBeforeUnmount, onMounted, useTemplateRef, watch } from "vue";
 
 /**
  * Read-only CodeMirror 6 source view: line numbers, syntax highlighting by
@@ -32,11 +32,15 @@ import { onBeforeUnmount, onMounted, ref, watch } from "vue";
  * only ever displayed, never executed. Content renders as text; CodeMirror does
  * not interpret it as HTML.
  */
-const props = defineProps<{ text: string; language: string; wrap: boolean }>();
+const { text, language, wrap } = defineProps<{
+  text: string;
+  language: string;
+  wrap: boolean;
+}>();
 
-const host = ref<HTMLDivElement | null>(null);
+const host = useTemplateRef<HTMLDivElement>("hostEl");
 const wrapComp = new Compartment();
-let view: EditorView | null = null;
+let view: EditorView | undefined;
 
 function langExtension(id: string): Extension {
   switch (id) {
@@ -63,20 +67,20 @@ function build(): void {
   view = new EditorView({
     parent: host.value,
     state: EditorState.create({
-      doc: props.text,
+      doc: text,
       extensions: [
         lineNumbers(),
         highlightActiveLineGutter(),
         history(),
         bracketMatching(),
         syntaxHighlighting(defaultHighlightStyle, { fallback: true }),
-        langExtension(props.language),
+        langExtension(language),
         search({ top: true }),
         highlightSelectionMatches(),
         keymap.of([...searchKeymap, ...defaultKeymap, ...historyKeymap]),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
-        wrapComp.of(props.wrap ? EditorView.lineWrapping : []),
+        wrapComp.of(wrap ? EditorView.lineWrapping : []),
         EditorView.theme({
           "&": {
             height: "100%",
@@ -102,11 +106,11 @@ function build(): void {
 onMounted(build);
 // Rebuild on content/language change; reconfigure wrap in place (cheap).
 watch(
-  () => [props.text, props.language],
+  () => [text, language],
   () => build(),
 );
 watch(
-  () => props.wrap,
+  () => wrap,
   (w) =>
     view?.dispatch({
       effects: wrapComp.reconfigure(w ? EditorView.lineWrapping : []),
@@ -116,5 +120,5 @@ onBeforeUnmount(() => view?.destroy());
 </script>
 
 <template>
-  <div ref="host" class="h-full min-h-0 overflow-hidden" />
+  <div ref="hostEl" class="h-full min-h-0 overflow-hidden" />
 </template>

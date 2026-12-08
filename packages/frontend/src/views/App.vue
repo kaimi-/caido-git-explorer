@@ -48,7 +48,7 @@ function openPending(): void {
   void store.connect(open.baseUrl, open.auth);
 }
 
-let subscription: { stop: () => void } | null = null;
+let subscription: { stop: () => void } | undefined;
 onMounted(() => {
   subscription = sdk.backend.onEvent("fetch:log", (payload) =>
     store.logFetch(payload),
@@ -67,8 +67,7 @@ onUnmounted(() => subscription?.stop());
     <Toolbar :store="store" />
 
     <div
-      class="flex items-center gap-1 px-3 py-1 text-xs"
-      style="border-bottom: 1px solid rgba(128, 128, 128, 0.2)"
+      class="flex items-center gap-1 px-3 py-1 text-caption border-b border-line-default"
     >
       <Button
         label="Explorer"
@@ -98,8 +97,7 @@ onUnmounted(() => subscription?.stop());
       />
       <span
         v-if="store.reconstructedFromIndex.value"
-        class="px-2 py-0.5 rounded"
-        style="background: rgba(208, 166, 64, 0.2); color: #d0a640"
+        class="px-2 py-0.5 rounded bg-surface-warn text-fg-warn"
         title="No commit was resolvable; the tree was reconstructed from .git/index"
       >
         <i class="fas fa-triangle-exclamation" /> Reconstructed from index
@@ -115,9 +113,8 @@ onUnmounted(() => subscription?.stop());
     <div v-else class="flex-1 min-h-0">
       <Splitter
         v-if="view === 'explorer'"
-        class="h-full"
         :gutter-size="6"
-        style="border: none"
+        class="h-full border-none"
       >
         <SplitterPanel :size="32" :min-size="15" class="min-w-0">
           <Tree :store="store" />
@@ -134,16 +131,12 @@ onUnmounted(() => subscription?.stop());
       <Metadata v-else :store="store" />
     </div>
 
-    <div
-      v-if="showLog && !showDiag"
-      style="height: 200px; border-top: 1px solid rgba(128, 128, 128, 0.25)"
-    >
+    <div v-if="showLog && !showDiag" class="h-50 border-t border-line-default">
       <RequestLog :store="store" />
     </div>
 
     <div
-      class="flex items-center gap-2 px-3 py-1 text-xs"
-      style="border-top: 1px solid rgba(128, 128, 128, 0.25)"
+      class="flex items-center gap-2 px-3 py-1 text-caption border-t border-line-default"
     >
       <Button
         :label="showLog ? 'Hide log' : 'Show log'"

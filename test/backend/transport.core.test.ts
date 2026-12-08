@@ -28,16 +28,16 @@ describe("transport core (fetchPath over RawSend)", () => {
   it("fetches an existing path with a 200 and its bytes", async () => {
     const r = await transport.fetchPath(server.url, ".git/HEAD");
     expect(r.status).toBe(200);
-    expect(r.bytes).not.toBeNull();
+    expect(r.bytes).toBeDefined();
     expect(new TextDecoder().decode(r.bytes!)).toMatch(/^ref:/);
     expect(r.byteLength).toBeGreaterThan(0);
     expect(r.fromRange).toBe(false);
   });
 
-  it("reports a missing path as 404 with a null body", async () => {
+  it("reports a missing path as 404 with no body", async () => {
     const r = await transport.fetchPath(server.url, ".git/does-not-exist");
     expect(r.status).toBe(404);
-    expect(r.bytes).toBeNull();
+    expect(r.bytes).toBeUndefined();
     expect(r.byteLength).toBe(0);
   });
 });

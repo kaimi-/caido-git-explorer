@@ -1,5 +1,6 @@
 import type { SDK } from "caido:plugin";
 import type {
+  API,
   AuthTemplate,
   CacheStats,
   Config,
@@ -13,12 +14,10 @@ import type {
 } from "shared";
 import { err, ok } from "shared";
 
-import type { createRegistry } from "./repos";
+import type { Registry } from "./repos";
 import { resolveUrl, sendRaw } from "./transport";
 import { b64ToBytes, bytesToB64 } from "./util/bytes";
 import type { Limits } from "./util/limits";
-
-type Registry = ReturnType<typeof createRegistry>;
 
 /** Emit a backend event to the frontend (network-transparency log, spec §5). */
 export type Emit = {
@@ -52,7 +51,7 @@ export async function probeHead(
     return ok({
       status: res.status,
       headers: res.headers,
-      b64: res.bytes.length > 0 ? bytesToB64(res.bytes) : null,
+      b64: res.bytes.length > 0 ? bytesToB64(res.bytes) : undefined,
     });
   } catch (e) {
     return err(msg(e));
@@ -73,7 +72,7 @@ export function createBackend(deps: {
   registry: Registry;
   emit: Emit;
   limits: Limits;
-}) {
+}): Backend {
   const { registry, emit, limits } = deps;
 
   async function connectRepo(
@@ -110,7 +109,7 @@ export function createBackend(deps: {
         error: res.error,
       });
       return ok({
-        b64: res.bytes ? bytesToB64(res.bytes) : null,
+        b64: res.bytes ? bytesToB64(res.bytes) : undefined,
         status: res.status,
         byteLength: res.byteLength,
         cacheHit: res.cacheHit,
@@ -131,9 +130,9 @@ export function createBackend(deps: {
     }
   }
 
-  async function disconnectRepo(repoId: string): Promise<Result<null>> {
+  function disconnectRepo(repoId: string): Promise<Result<void>> {
     registry.disconnect(repoId);
-    return ok(null);
+    return Promise.resolve(ok(undefined));
   }
 
   async function cacheStats(repoId: string): Promise<Result<CacheStats>> {
@@ -144,27 +143,31 @@ export function createBackend(deps: {
     }
   }
 
-  async function clearCache(repoId?: string): Promise<Result<null>> {
+  async function clearCache(repoId?: string): Promise<Result<void>> {
     try {
       await registry.clear(repoId);
-      return ok(null);
+      return ok(undefined);
     } catch (e) {
       return err(msg(e));
     }
   }
 
-  async function exportToDataDir(
+  function exportToDataDir(
     _repoId: string,
     _entries: { path: string; b64: string }[],
   ): Promise<Result<ExportResult>> {
-    return err("export is implemented in Phase 10 (Task 10.2)");
+    // Exports are delivered as a browser download; writing into the plugin
+    // data directory is not implemented (docs/KNOWN-LIMITATIONS.md).
+    return Promise.resolve(
+      err("export to the data directory is not supported"),
+    );
   }
 
-  async function getConfig(): Promise<Result<Config>> {
-    return ok({ ...limits });
+  function getConfig(): Promise<Result<Config>> {
+    return Promise.resolve(ok({ ...limits }));
   }
 
-  async function setConfig(partial: Partial<Config>): Promise<Result<Config>> {
+  function setConfig(partial: Partial<Config>): Promise<Result<Config>> {
     for (const [key, value] of Object.entries(partial)) {
       if (
         key in limits &&
@@ -175,7 +178,7 @@ export function createBackend(deps: {
         (limits as unknown as Record<string, number>)[key] = value;
       }
     }
-    return ok({ ...limits });
+    return Promise.resolve(ok({ ...limits }));
   }
 
   return {
@@ -190,4 +193,5 @@ export function createBackend(deps: {
   };
 }
 
-export type Backend = ReturnType<typeof createBackend>;
+/** The production RPC surface: the shared API minus the SDK-bound diagnostics. */
+export type Backend = Omit<API, "echoBytes" | "probeHead">;

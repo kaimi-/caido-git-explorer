@@ -35,7 +35,7 @@ describe("normalizeBaseUrl", () => {
 describe("shortOid", () => {
   it("truncates to 7 chars by default", () => {
     expect(shortOid("0123456789abcdef")).toBe("0123456");
-    expect(shortOid(null)).toBe("");
+    expect(shortOid(undefined)).toBe("");
     expect(shortOid("abc")).toBe("abc");
   });
 });
@@ -67,8 +67,8 @@ describe("headSummary", () => {
       headSummary({ headRef: "refs/heads/main", headOid: "0123456789", objectFormat: "sha1" }),
     ).toEqual({ ref: "main", shortOid: "0123456" });
     expect(
-      headSummary({ headRef: null, headOid: "0123456789", objectFormat: "sha1" }),
+      headSummary({ headRef: undefined, headOid: "0123456789", objectFormat: "sha1" }),
     ).toEqual({ ref: "(detached)", shortOid: "0123456" });
-    expect(headSummary(null)).toBeNull();
+    expect(headSummary(undefined)).toBeUndefined();
   });
 });

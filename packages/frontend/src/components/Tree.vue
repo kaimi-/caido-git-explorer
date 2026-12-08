@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import ContextMenu from "primevue/contextmenu";
 import InputText from "primevue/inputtext";
-import { computed, reactive, ref } from "vue";
+import { computed, reactive, ref, useTemplateRef } from "vue";
 
 import { flatten } from "./treeModel";
 import TreeNodeRow from "./TreeNode.vue";
@@ -16,14 +16,13 @@ import type { RepoStore, TreeNode } from "@/state/repo";
  * (copy path/oid now; download, export, raw object, Replay wired in later
  * phases, present here so the surface is complete).
  */
-const props = defineProps<{ store: RepoStore }>();
-const store = props.store;
+const { store } = defineProps<{ store: RepoStore }>();
 
 const filter = ref("");
 const expanded = reactive(new Set<string>());
 
 const rows = computed(() => flatten(store.tree, expanded, filter.value));
-const selectedPath = computed(() => store.openFile.value?.path ?? null);
+const selectedPath = computed(() => store.openFile.value?.path);
 
 function activate(node: TreeNode): void {
   if (node.type === "tree") {
@@ -39,8 +38,8 @@ function activate(node: TreeNode): void {
 }
 
 // Context menu ------------------------------------------------------------
-const menu = ref<InstanceType<typeof ContextMenu> | null>(null);
-const menuNode = ref<TreeNode | null>(null);
+const menu = useTemplateRef<InstanceType<typeof ContextMenu>>("contextMenu");
+const menuNode = ref<TreeNode>();
 
 async function copy(text: string): Promise<void> {
   try {
@@ -100,7 +99,7 @@ function onContextMenu(payload: { node: TreeNode; event: MouseEvent }): void {
 
 <template>
   <div class="flex flex-col h-full min-h-0">
-    <div class="p-2" style="border-bottom: 1px solid rgba(128, 128, 128, 0.2)">
+    <div class="p-2 border-b border-line-default">
       <InputText
         v-model="filter"
         class="w-full"
@@ -120,11 +119,7 @@ function onContextMenu(payload: { node: TreeNode; event: MouseEvent }): void {
         @activate="activate"
         @contextmenu="onContextMenu"
       />
-      <p
-        v-if="rows.length === 0"
-        class="text-xs px-3 py-2"
-        style="opacity: 0.6"
-      >
+      <p v-if="rows.length === 0" class="text-caption text-fg-muted px-3 py-2">
         {{
           store.connection.value.status === "connected"
             ? "No matching paths."
@@ -133,6 +128,6 @@ function onContextMenu(payload: { node: TreeNode; event: MouseEvent }): void {
       </p>
     </div>
 
-    <ContextMenu ref="menu" :model="menuItems" />
+    <ContextMenu ref="contextMenu" :model="menuItems" />
   </div>
 </template>
