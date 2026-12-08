@@ -290,4 +290,19 @@ describe("repo store", () => {
     expect(store.openFile.value?.source).toBe("index");
     expect(new TextDecoder().decode(store.openFile.value!.bytes!)).toBe("# readme\n");
   });
+
+  it("reports a SHA-256 repository as unsupported without crashing", async () => {
+    const { engine } = fakeEngine();
+    const sha256Engine: StoreEngine = {
+      ...engine,
+      async connect(): Promise<ConnectInfo> {
+        return { headRef: "refs/heads/main", headOid: "c1", objectFormat: "sha256" };
+      },
+    };
+    const { backend } = fakeBackend(sha256Engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+    expect(store.connection.value.status).toBe("error");
+    expect(store.connection.value.message).toMatch(/SHA-256/);
+  });
 });

@@ -249,11 +249,17 @@ export function createRepoStore(backend: RepoBackend) {
         headOid: info.headOid,
         objectFormat: info.objectFormat,
       };
+      if (info.objectFormat === "sha256") {
+        // SHA-256 objects can't be read by the SHA-1 engine (v1 scope). Surface
+        // a clear status instead of letting a tree read fail obscurely.
+        connection.value = {
+          status: "error",
+          message: "SHA-256 repositories are not supported in v1",
+        };
+        return;
+      }
       await loadRoot(engine, info, ref);
-      connection.value =
-        info.objectFormat === "sha256"
-          ? { status: "connected", message: "SHA-256 repositories are not supported in v1" }
-          : { status: "connected" };
+      connection.value = { status: "connected" };
     } catch (e) {
       connection.value = { status: "error", message: e instanceof Error ? e.message : String(e) };
     }
