@@ -94,6 +94,7 @@ export type StoreEngine = {
   listRefs(): Promise<RefsState>;
   resolveRef(ref: string): Promise<string>;
   readCommit(oid: string): Promise<{ tree: string }>;
+  readTag(oid: string): Promise<{ object: string; type: string }>;
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
   readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
@@ -328,6 +329,27 @@ export function createRepoStore(backend: RepoBackend) {
     }
   }
 
+  /** Resolve a ref/oid to its commit tree, peeling an annotated tag if needed. */
+  async function treeOfRef(e: StoreEngine, ref: string): Promise<string> {
+    const oid = await e.resolveRef(ref);
+    try {
+      return (await e.readCommit(oid)).tree;
+    } catch (commitErr) {
+      // Annotated tag: peel to the commit it points at (possibly via a chain).
+      try {
+        let target = oid;
+        for (let i = 0; i < 10; i++) {
+          const tag = await e.readTag(target);
+          target = tag.object;
+          if (tag.type === "commit") return (await e.readCommit(target)).tree;
+        }
+      } catch {
+        /* not a tag — fall through */
+      }
+      throw commitErr;
+    }
+  }
+
   async function selectRef(ref: string): Promise<void> {
     if (!engine) return;
     currentRef.value = ref;
@@ -337,11 +359,10 @@ export function createRepoStore(backend: RepoBackend) {
     historyDone.value = false;
     historyDepth = 0;
     try {
-      const oid = await engine.resolveRef(ref);
-      const commit = await engine.readCommit(oid);
-      rootTreeOid = commit.tree;
+      const treeOid = await treeOfRef(engine, ref);
+      rootTreeOid = treeOid;
       tree.clear();
-      const entries = await engine.readTree(commit.tree);
+      const entries = await engine.readTree(treeOid);
       for (const entry of entries) {
         const node = makeNode("", entry, "commit");
         tree.set(node.path, node);

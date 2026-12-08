@@ -9,6 +9,7 @@ import {
   log,
   readBlob,
   readCommit,
+  readTag,
   readTree,
   resolveRef,
 } from "isomorphic-git";
@@ -59,6 +60,8 @@ export type Engine = {
   listRefs(): Promise<RefList>;
   resolveRef(ref: string): Promise<string>;
   readCommit(oid: string): Promise<CommitInfo>;
+  /** Read an annotated tag object: the oid it points at and that target's type. */
+  readTag(oid: string): Promise<{ object: string; type: string }>;
   /** Walk commit history from `ref`, newest first, stopping after `depth`. */
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
@@ -175,6 +178,11 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
         committer: commit.committer,
         message: commit.message,
       };
+    },
+
+    async readTag(oid) {
+      const { tag } = await readTag({ fs, gitdir, oid, cache });
+      return { object: tag.object, type: tag.type };
     },
 
     async log(ref, depth) {

@@ -40,6 +40,9 @@ function fakeEngine() {
     async readCommit() {
       return { tree: "troot" };
     },
+    async readTag() {
+      throw new Error("not a tag");
+    },
     async readTree(oid: string) {
       treeReads.push(oid);
       const t = trees[oid];
@@ -289,6 +292,42 @@ describe("repo store", () => {
     await store.openPath("README.md");
     expect(store.openFile.value?.source).toBe("index");
     expect(new TextDecoder().decode(store.openFile.value!.bytes!)).toBe("# readme\n");
+  });
+
+  it("selectRef peels an annotated tag to its commit and re-roots the tree", async () => {
+    const { engine, treeReads, blobReads } = fakeEngine();
+    const tagEngine: StoreEngine = {
+      ...engine,
+      async resolveRef(ref: string) {
+        return ref === "refs/tags/v1" ? "tagobj" : "c1";
+      },
+      async readCommit(oid: string) {
+        if (oid === "tagobj") throw new Error("annotated tag, not a commit");
+        if (oid === "c2") return { tree: "ttag" };
+        return { tree: "troot" };
+      },
+      async readTag(oid: string) {
+        if (oid === "tagobj") return { object: "c2", type: "commit" };
+        throw new Error("not a tag");
+      },
+      async readTree(oid: string) {
+        treeReads.push(oid);
+        if (oid === "ttag") {
+          return [{ mode: "100644", path: "TAGGED.md", oid: "btag", type: "blob" as const }];
+        }
+        return [{ mode: "100644", path: "README.md", oid: "bread", type: "blob" as const }];
+      },
+    };
+    const { backend } = fakeBackend(tagEngine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    await store.selectRef("refs/tags/v1");
+    expect(store.connection.value.status).toBe("connected");
+    // Re-rooted at the tag's commit tree; no blobs fetched by switching refs.
+    expect(store.tree.get("TAGGED.md")).toBeDefined();
+    expect(store.tree.get("README.md")).toBeUndefined();
+    expect(blobReads).toHaveLength(0);
   });
 
   it("reports a SHA-256 repository as unsupported without crashing", async () => {
