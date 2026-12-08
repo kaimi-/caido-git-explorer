@@ -54,8 +54,28 @@ function toHex(buf: Uint8Array, start: number, len: number): string {
   return s;
 }
 
-/** Parse a v2 pack index into its oid/offset entries (index order). */
-export function parsePackIndex(idx: Uint8Array): PackIndexEntry[] {
+/** An idx entry augmented with the next object's offset (byte-length bound). */
+export type OrderedPackEntry = PackIndexEntry & { nextOffset: number | undefined };
+
+/** A parsed v2 pack index with oid lookup and offset ordering. */
+export type ParsedIdx = {
+  /** The 20-byte pack SHA-1 (hex) recorded in the idx trailer. */
+  packChecksum: string;
+  /** Locate an object's offset by oid, or null if absent. */
+  byOid(oid: string): { offset: number } | null;
+  /** All entries in idx (oid-sorted) order. */
+  entries(): PackIndexEntry[];
+  /** Entries sorted by pack offset, each carrying the following offset. */
+  ordered(): OrderedPackEntry[];
+};
+
+/**
+ * Parse a v2 pack index (`\377tOc`, version 2): fanout, oid table, CRC table,
+ * 4-byte offsets, and the 8-byte large-offset table. Exposes oid lookup, the
+ * raw entries, an offset-ordered view (so a packed object's byte length is
+ * bounded by the next object's offset), and the pack checksum from the trailer.
+ */
+export function parseIdx(idx: Uint8Array): ParsedIdx {
   const dv = new DataView(idx.buffer, idx.byteOffset, idx.byteLength);
   if (dv.getUint32(0) !== IDX_V2_MAGIC) {
     throw framingError("unsupported pack index (missing v2 magic)");
@@ -71,6 +91,7 @@ export function parsePackIndex(idx: Uint8Array): PackIndexEntry[] {
   const largeBase = offBase + count * 4;
 
   const entries: PackIndexEntry[] = [];
+  const index = new Map<string, number>();
   for (let i = 0; i < count; i++) {
     const oid = toHex(idx, namesBase + i * 20, 20);
     const off32 = dv.getUint32(offBase + i * 4);
@@ -79,8 +100,38 @@ export function parsePackIndex(idx: Uint8Array): PackIndexEntry[] {
         ? Number(dv.getBigUint64(largeBase + (off32 & 0x7fffffff) * 8))
         : off32;
     entries.push({ oid, offset });
+    index.set(oid, offset);
   }
-  return entries;
+
+  // The idx ends with packChecksum (20) then the idx's own checksum (20).
+  const packChecksum = toHex(idx, idx.length - 40, 20);
+
+  let orderedCache: OrderedPackEntry[] | null = null;
+  const ordered = (): OrderedPackEntry[] => {
+    if (!orderedCache) {
+      const sorted = [...entries].sort((a, b) => a.offset - b.offset);
+      orderedCache = sorted.map((e, i) => ({
+        ...e,
+        nextOffset: i + 1 < sorted.length ? sorted[i + 1]!.offset : undefined,
+      }));
+    }
+    return orderedCache;
+  };
+
+  return {
+    packChecksum,
+    byOid: (oid) => {
+      const offset = index.get(oid);
+      return offset === undefined ? null : { offset };
+    },
+    entries: () => entries,
+    ordered,
+  };
+}
+
+/** Parse a v2 pack index into its oid/offset entries (index order). */
+export function parsePackIndex(idx: Uint8Array): PackIndexEntry[] {
+  return parseIdx(idx).entries();
 }
 
 /** Parse a packed-object header: type, uncompressed size, and header length. */
