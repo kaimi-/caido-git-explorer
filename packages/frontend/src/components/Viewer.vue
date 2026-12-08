@@ -8,6 +8,10 @@ import type { RepoStore } from "@/state/repo";
 
 import FileHistoryDialog from "./FileHistoryDialog.vue";
 import HexView from "./HexView.vue";
+// NOTE: imported statically on purpose. The Caido packager (caido-dev) ships a
+// single frontend/index.js and does not carry sibling chunks, so a dynamic
+// import() of SourceView would emit a chunk that 404s at runtime in Caido.
+// CodeMirror therefore stays in the entry bundle.
 import SourceView from "./SourceView.vue";
 import { shortOid } from "./toolbarModel";
 import { availableViews, downloadName, languageFor, prettyJson, type ViewMode } from "./viewerModel";
