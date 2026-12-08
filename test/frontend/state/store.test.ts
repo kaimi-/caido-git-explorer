@@ -143,4 +143,41 @@ describe("repo store", () => {
     await store.clearCache();
     expect(cleared).toEqual(["r1"]);
   });
+
+  it("logFetch appends a request-log row with the raw fetch fields", () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    store.logFetch({
+      url: "https://host.test/.git/HEAD",
+      status: 200,
+      byteLength: 21,
+      cacheHit: true,
+      fromRange: false,
+      durationMs: 2,
+    });
+    expect(store.requestLog.value).toHaveLength(1);
+    expect(store.requestLog.value[0]!.status).toBe(200);
+    expect(store.requestLog.value[0]!.cacheHit).toBe(true);
+  });
+
+  it("enriches log rows with the active user-action context", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+    await store.openPath("README.md");
+    store.logFetch({
+      url: "https://host.test/.git/objects/ab/cd",
+      status: 200,
+      byteLength: 9,
+      cacheHit: false,
+      fromRange: false,
+      durationMs: 1,
+    });
+    const row = store.requestLog.value.at(-1)!;
+    expect(row.objectType).toBe("blob");
+    expect(row.oid).toBe("bread");
+    expect(row.logicalPath).toBe("README.md");
+  });
 });

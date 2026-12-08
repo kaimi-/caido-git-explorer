@@ -53,6 +53,17 @@ export type RepoState = {
 
 export type RefsState = { branches: string[]; tags: string[]; head: string | null };
 
+/** A request-log row: the raw fetch event plus the user action it belonged to. */
+export type LogRow = FetchLog & {
+  oid?: string;
+  objectType?: "blob" | "tree" | "commit";
+  logicalPath?: string;
+};
+
+type ActionContext = { oid: string; objectType: "blob" | "tree" | "commit"; logicalPath: string };
+
+const MAX_LOG_ROWS = 1000;
+
 /** The subset of the git engine the store depends on (injectable for tests). */
 export type StoreEngine = {
   connect(): Promise<ConnectInfo>;
@@ -91,13 +102,24 @@ export function createRepoStore(backend: RepoBackend) {
   const currentRef = ref<string | null>(null);
   const tree = reactive(new Map<string, TreeNode>());
   const openFile = ref<OpenFile | null>(null);
-  const requestLog = ref<FetchLog[]>([]);
+  const requestLog = ref<LogRow[]>([]);
   const config = ref<Config | null>(null);
 
   let engine: StoreEngine | null = null;
   let repoId: string | null = null;
   let lastBaseUrl: string | null = null;
   let lastAuth: AuthTemplate | undefined;
+  // The user action in progress, used to enrich raw fetch:log events with the
+  // logical path / oid / object type the read was for.
+  let activeContext: ActionContext | null = null;
+
+  /** Append a backend `fetch:log` event to the request log (with any context). */
+  function logFetch(entry: FetchLog): void {
+    const row: LogRow = { ...entry, ...(activeContext ?? {}) };
+    const next = requestLog.value.length >= MAX_LOG_ROWS ? requestLog.value.slice(1) : requestLog.value.slice();
+    next.push(row);
+    requestLog.value = next;
+  }
 
   /** Resolve a ref to its root tree and populate the top-level nodes only. */
   async function loadRoot(e: StoreEngine, info: ConnectInfo, ref: string): Promise<void> {
@@ -115,6 +137,7 @@ export function createRepoStore(backend: RepoBackend) {
     connection.value = { status: "connecting" };
     lastBaseUrl = baseUrl;
     lastAuth = auth;
+    activeContext = null;
     try {
       const connected = await backend.connect(baseUrl, auth);
       engine = connected.engine;
@@ -154,6 +177,7 @@ export function createRepoStore(backend: RepoBackend) {
   async function expandDir(path: string): Promise<void> {
     const node = tree.get(path);
     if (!engine || !node || node.type !== "tree" || node.childrenLoaded) return;
+    activeContext = { oid: node.oid, objectType: "tree", logicalPath: node.path };
     try {
       const entries = await engine.readTree(node.oid);
       for (const entry of entries) {
@@ -170,6 +194,7 @@ export function createRepoStore(backend: RepoBackend) {
   async function openPath(path: string): Promise<void> {
     const node = tree.get(path);
     if (!engine || !node) return;
+    activeContext = { oid: node.oid, objectType: node.type, logicalPath: node.path };
     try {
       const bytes = await engine.readBlob(node.oid);
       node.availability = "available";
@@ -199,6 +224,7 @@ export function createRepoStore(backend: RepoBackend) {
     if (!engine) return;
     currentRef.value = ref;
     openFile.value = null;
+    activeContext = null;
     try {
       const oid = await engine.resolveRef(ref);
       const commit = await engine.readCommit(oid);
@@ -239,6 +265,7 @@ export function createRepoStore(backend: RepoBackend) {
     openPath,
     refresh,
     clearCache,
+    logFetch,
   };
 }
 
