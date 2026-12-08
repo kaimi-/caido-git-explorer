@@ -1,0 +1,8 @@
+packages:
+  - 'packages/*'
+
+# Allow native postinstall scripts for these deps (pnpm v12 blocks build
+# scripts by default). Written by `pnpm approve-builds`.
+allowBuilds:
+  esbuild: true
+  sharp: true
