@@ -10,7 +10,8 @@
  *  - partial-tolerant: a missing or unreachable base yields `{unavailable}`
  *    rather than a throw or a hang, so one broken object never blocks the rest.
  */
-import type { RawPackObject } from "./packReader";
+import { gitObjectSha1, type RawPackObject } from "./packReader";
+import { MAX_OBJECT_BYTES, ResourceLimitError } from "./limits";
 
 export type GitTypeName = "commit" | "tree" | "blob" | "tag";
 
@@ -41,6 +42,8 @@ export type ObjectSources = {
   /** Loose fallback for an oid, or null when not present loose. */
   readLoose(oid: string): Promise<ResolvedObject | null>;
   maxDeltaDepth: number;
+  /** Cap on a reconstructed object's size (delta target); defaults applied. */
+  maxObjectBytes?: number;
 };
 
 function isDelta(raw: RawPackObject): raw is Extract<RawPackObject, { baseRef: unknown }> {
@@ -66,7 +69,11 @@ function readVarint(buf: Uint8Array, pos: number): { value: number; len: number 
  * Apply a git delta buffer to a base object, producing the target bytes.
  * Delta = source-size varint, target-size varint, then copy/insert ops.
  */
-export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
+export function applyDelta(
+  base: Uint8Array,
+  delta: Uint8Array,
+  maxOut: number = MAX_OBJECT_BYTES,
+): Uint8Array {
   let p = 0;
   const src = readVarint(delta, p);
   p += src.len;
@@ -75,6 +82,13 @@ export function applyDelta(base: Uint8Array, delta: Uint8Array): Uint8Array {
   }
   const tgt = readVarint(delta, p);
   p += tgt.len;
+
+  // Bound the declared target size BEFORE allocating: the delta stream is
+  // attacker-controlled, so a tiny delta can declare a multi-GB target and OOM
+  // the tab. This closes the decompression-bomb gap on the delta path.
+  if (tgt.value > maxOut) {
+    throw new ResourceLimitError(`delta target size ${tgt.value} exceeds cap ${maxOut}`);
+  }
 
   const out = new Uint8Array(tgt.value);
   let outPos = 0;
@@ -171,8 +185,30 @@ async function resolveRaw(
   }
   if ("unavailable" in base) return base;
   try {
-    return { type: base.type, data: applyDelta(base.data, raw.data) };
+    const cap = sources.maxObjectBytes ?? MAX_OBJECT_BYTES;
+    return { type: base.type, data: applyDelta(base.data, raw.data, cap) };
   } catch (e) {
     return { unavailable: true, reason: e instanceof Error ? e.message : "delta failed" };
   }
+}
+
+/**
+ * Resolve an oid and verify the reconstructed object actually hashes to it.
+ * isomorphic-git trusts the synthetic-loose bytes we hand it, so if a packfile
+ * changed between the `.idx` fetch and a later ranged `.pack` read (server
+ * re-gc), a stale offset could splice a *different* valid-looking object. This
+ * guard catches that: a hash mismatch is reported unavailable, never shown as
+ * the requested object's content.
+ */
+export async function resolveVerified(
+  sources: ObjectSources,
+  oid: string,
+): Promise<ResolveResult> {
+  const result = await resolvePacked(sources, oid);
+  if ("unavailable" in result) return result;
+  const actual = await gitObjectSha1(result.type, result.data);
+  if (actual !== oid) {
+    return { unavailable: true, reason: `oid mismatch (got ${actual})` };
+  }
+  return result;
 }

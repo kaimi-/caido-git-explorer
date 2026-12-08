@@ -34,7 +34,7 @@ import {
   type ParsedIdx,
 } from "./packReader";
 import {
-  resolvePacked,
+  resolveVerified,
   type GitTypeName,
   type ObjectSources,
   type PackSource,
@@ -143,7 +143,15 @@ export function createObjectSource(
         const name = m[1]!;
         const idxRes = await fetcher(`.git/objects/pack/${name}.idx`);
         if (!idxRes.bytes) continue;
-        const idx = parseIdx(idxRes.bytes);
+        // A corrupt/truncated .idx must not sink the whole repo: skip just this
+        // pack (owner rule: partial repositories never fail). Objects in the
+        // other, valid packs stay readable.
+        let idx;
+        try {
+          idx = parseIdx(idxRes.bytes);
+        } catch {
+          continue;
+        }
         next.set(name, { name, idx, checksum: idx.packChecksum });
       }
     }
@@ -202,6 +210,7 @@ export function createObjectSource(
         }
       },
       maxDeltaDepth,
+      maxObjectBytes,
     };
   }
 
@@ -219,13 +228,13 @@ export function createObjectSource(
 
   async function readPacked(oid: string): Promise<ResolveResult> {
     await ensurePacks();
-    let result = await resolvePacked(buildSources(), oid);
+    let result = await resolveVerified(buildSources(), oid);
     if ("unavailable" in result) {
       const pending = [...packs!.values()].filter((p) => p.needsWholePack && !p.whole);
       if (pending.length) {
         let entered = false;
         for (const p of pending) entered = (await enterWholePack(p)) || entered;
-        if (entered) result = await resolvePacked(buildSources(), oid);
+        if (entered) result = await resolveVerified(buildSources(), oid);
       }
     }
     return result;

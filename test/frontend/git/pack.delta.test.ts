@@ -14,9 +14,12 @@ import {
   readPackedRawAt,
   type RawPackObject,
 } from "../../../packages/frontend/src/git/packReader";
+import { createHash } from "node:crypto";
+
 import {
   applyDelta,
   resolvePacked,
+  resolveVerified,
   type ObjectSources,
   type PackSource,
 } from "../../../packages/frontend/src/git/packResolve";
@@ -90,6 +93,36 @@ describe("applyDelta", () => {
     const suffix = enc(" jumps");
     const out = applyDelta(base, encodeDelta(base, suffix));
     expect(new TextDecoder().decode(out)).toBe("the quick brown fox jumps");
+  });
+
+  it("rejects an oversized declared target before allocating (bomb guard)", () => {
+    // base size 0, target size 2e9 — a tiny delta that would allocate ~2 GB.
+    const delta = Uint8Array.from([...encodeVarint(0), ...encodeVarint(2_000_000_000)]);
+    expect(() => applyDelta(new Uint8Array(0), delta, 1_000_000)).toThrow(/exceeds cap/);
+  });
+});
+
+function blobOid(data: Uint8Array): string {
+  return createHash("sha1")
+    .update(Buffer.from(`blob ${data.length}\0`))
+    .update(Buffer.from(data))
+    .digest("hex");
+}
+
+describe("resolveVerified", () => {
+  it("returns the object when its bytes hash to the requested oid", async () => {
+    const data = enc("hello world");
+    const oid = blobOid(data);
+    const s = synthSources("p", { [oid]: plain(3, data) });
+    const r = await resolveVerified(s, oid);
+    expect(r).toEqual({ type: "blob", data });
+  });
+
+  it("marks a hash mismatch unavailable (stale-pack-splice guard)", async () => {
+    const wrongOid = "0".repeat(40);
+    const s = synthSources("p", { [wrongOid]: plain(3, enc("not matching")) });
+    const r = await resolveVerified(s, wrongOid);
+    expect("unavailable" in r && r.reason).toMatch(/oid mismatch/);
   });
 });
 

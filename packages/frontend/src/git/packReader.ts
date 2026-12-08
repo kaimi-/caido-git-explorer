@@ -162,7 +162,7 @@ function inflate(deflated: Uint8Array, cap = DEFAULT_MAX_OBJECT_BYTES): Promise<
 }
 
 /** Compute the Git object id: SHA-1 of `"<type> <size>\0" + content`. */
-async function gitObjectSha1(type: PackObjectType, content: Uint8Array): Promise<string> {
+export async function gitObjectSha1(type: PackObjectType, content: Uint8Array): Promise<string> {
   const prefix = new TextEncoder().encode(`${type} ${content.length}\0`);
   const full = new Uint8Array(prefix.length + content.length);
   full.set(prefix, 0);
