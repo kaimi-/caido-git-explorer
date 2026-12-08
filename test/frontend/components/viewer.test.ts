@@ -58,7 +58,11 @@ describe("hexRows", () => {
 
 describe("viewer injection safety", () => {
   it("renders content as text nodes only (no v-html / innerHTML)", () => {
-    for (const file of ["components/Viewer.vue", "components/HexView.vue"]) {
+    for (const file of [
+      "components/Viewer.vue",
+      "components/HexView.vue",
+      "components/Metadata.vue",
+    ]) {
       const text = src(file);
       expect(text).not.toMatch(/v-html/);
       expect(text).not.toMatch(/innerHTML/);

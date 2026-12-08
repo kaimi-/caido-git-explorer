@@ -5,6 +5,9 @@ import SplitterPanel from "primevue/splitterpanel";
 import { onMounted, onUnmounted, ref } from "vue";
 
 import Diagnostics from "@/components/Diagnostics.vue";
+import ExportDialog from "@/components/ExportDialog.vue";
+import History from "@/components/History.vue";
+import Metadata from "@/components/Metadata.vue";
 import RequestLog from "@/components/RequestLog.vue";
 import Toolbar from "@/components/Toolbar.vue";
 import Tree from "@/components/Tree.vue";
@@ -14,17 +17,27 @@ import { createRepoStore } from "@/state/repo";
 import { createRepoBackend } from "@/state/repoBackend";
 
 /**
- * Git Explorer page: a repository toolbar above a resizable split of the lazy
- * tree (left) and the file viewer (right), with a collapsible request log that
- * mirrors every backend fetch. The store owns all repository state and is
- * created once here. A Diagnostics toggle keeps the Phase-1 runtime self-checks
- * reachable inside Caido.
+ * Git Explorer page. A repository toolbar; a view switch (Explorer / History /
+ * Metadata) with an Export action; then the active view, and a collapsible
+ * request log mirroring every backend fetch. The store owns all repository
+ * state and is created once here.
  */
 const sdk = useSDK();
 const store = createRepoStore(createRepoBackend(sdk));
 
+type View = "explorer" | "history" | "metadata";
+const view = ref<View>("explorer");
 const showLog = ref(true);
 const showDiag = ref(false);
+
+function setView(v: View): void {
+  view.value = v;
+}
+
+function browseCommit(oid: string): void {
+  void store.selectRef(oid);
+  view.value = "explorer";
+}
 
 let subscription: { stop: () => void } | null = null;
 onMounted(() => {
@@ -37,12 +50,46 @@ onUnmounted(() => subscription?.stop());
   <div class="flex flex-col h-full w-full">
     <Toolbar :store="store" />
 
+    <div
+      class="flex items-center gap-1 px-3 py-1 text-xs"
+      style="border-bottom: 1px solid rgba(128, 128, 128, 0.2)"
+    >
+      <Button
+        label="Explorer"
+        icon="fas fa-folder-tree"
+        size="small"
+        :text="view !== 'explorer'"
+        :severity="view === 'explorer' ? 'primary' : 'secondary'"
+        @click="setView('explorer')"
+      />
+      <Button
+        label="History"
+        icon="fas fa-clock-rotate-left"
+        size="small"
+        :text="view !== 'history'"
+        :severity="view === 'history' ? 'primary' : 'secondary'"
+        :disabled="store.connection.value.status !== 'connected'"
+        @click="setView('history')"
+      />
+      <Button
+        label="Metadata"
+        icon="fas fa-gears"
+        size="small"
+        :text="view !== 'metadata'"
+        :severity="view === 'metadata' ? 'primary' : 'secondary'"
+        :disabled="store.connection.value.status !== 'connected'"
+        @click="setView('metadata')"
+      />
+      <span class="flex-1" />
+      <ExportDialog :store="store" />
+    </div>
+
     <div v-if="showDiag" class="flex-1 min-h-0 overflow-auto">
       <Diagnostics />
     </div>
 
     <div v-else class="flex-1 min-h-0">
-      <Splitter class="h-full" :gutter-size="6" style="border: none">
+      <Splitter v-if="view === 'explorer'" class="h-full" :gutter-size="6" style="border: none">
         <SplitterPanel :size="32" :min-size="15" class="min-w-0">
           <Tree :store="store" />
         </SplitterPanel>
@@ -50,6 +97,8 @@ onUnmounted(() => subscription?.stop());
           <Viewer :store="store" />
         </SplitterPanel>
       </Splitter>
+      <History v-else-if="view === 'history'" :store="store" @browse="browseCommit" />
+      <Metadata v-else :store="store" />
     </div>
 
     <div
