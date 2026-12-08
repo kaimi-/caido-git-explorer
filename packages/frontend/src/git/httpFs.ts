@@ -12,8 +12,11 @@
  */
 import type { GitFetcher } from "./fetcher";
 
-function fsError(code: string, message: string): NodeJS.ErrnoException {
-  const err = new Error(`${code}: ${message}`) as NodeJS.ErrnoException;
+/** An Error carrying a Node-style `code` (e.g. ENOENT, EROFS). */
+export type ErrnoError = Error & { code: string };
+
+function fsError(code: string, message: string): ErrnoError {
+  const err = new Error(`${code}: ${message}`) as ErrnoError;
   err.code = code;
   return err;
 }
@@ -48,6 +51,8 @@ export type PromiseFs = {
     rmdir(path: string): Promise<void>;
     stat(path: string): Promise<HttpFsStats>;
     lstat(path: string): Promise<HttpFsStats>;
+    readlink(path: string): Promise<string>;
+    symlink(target: string, path: string): Promise<void>;
   };
 };
 
@@ -100,10 +105,21 @@ export function createHttpFs(
     throw fsError("ENOENT", `no such directory: ${path}`);
   };
 
+  const dirStats = (): HttpFsStats => ({
+    ...fileStats(0),
+    type: "dir",
+    mode: 0o040755,
+    isFile: () => false,
+    isDirectory: () => true,
+  });
+
   const stat = async (path: string): Promise<HttpFsStats> => {
     const key = normalize(path);
+    // The gitdir root is always a directory. isomorphic-git stats it on every
+    // public call (discoverGitdir); answer synthetically so it costs no fetch.
+    if (key === ".git" || key === "") return dirStats();
     if (options.syntheticDirs && key in options.syntheticDirs) {
-      return { ...fileStats(0), type: "dir", mode: 0o040755, isFile: () => false, isDirectory: () => true };
+      return dirStats();
     }
     const result = await fetcher(key);
     if (result.bytes == null) {
@@ -115,6 +131,11 @@ export function createHttpFs(
   const rejectRo = (): Promise<never> =>
     Promise.reject(fsError("EROFS", "read-only filesystem"));
 
+  // No symlinks exist in the working trees we browse; lstat reports regular
+  // files, so isomorphic-git never follows a link. readlink is defensive.
+  const readlink = (path: string): Promise<string> =>
+    Promise.reject(fsError("ENOENT", `not a symlink: ${path}`));
+
   return {
     promises: {
       readFile,
@@ -125,6 +146,8 @@ export function createHttpFs(
       unlink: rejectRo,
       mkdir: rejectRo,
       rmdir: rejectRo,
+      readlink,
+      symlink: rejectRo,
     },
   };
 }
