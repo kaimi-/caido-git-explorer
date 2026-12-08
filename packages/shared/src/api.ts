@@ -31,17 +31,63 @@ export type FetchResult = {
   fromRange: boolean;
 };
 
+/** Identity of a connected repository: its id (origin+auth+url) and canonical base. */
+export type RepoHandle = {
+  repoId: string;
+  baseUrl: string;
+};
+
+/** Per-repository cache statistics. */
+export type CacheStats = {
+  count: number;
+  bytes: number;
+  maxBytes: number;
+};
+
+/** Tunable resource limits (shared shape; the backend's `Limits` is this type). */
+export type Config = {
+  maxResponseBytes: number;
+  maxObjectBytes: number;
+  inlineThreshold: number;
+  maxCacheBytes: number;
+  concurrency: number;
+  timeoutMs: number;
+  retries: number;
+};
+
+/** Result of an export-to-data-directory operation. */
+export type ExportResult = {
+  path: string;
+};
+
 export type API = {
-  // Template demo call (removed once the Diagnostics panel lands).
-  generateRandomString: (length: number) => Result<string>;
-  // Runtime-prototype calls (Phase 1).
+  // Runtime-prototype calls (Phase 1 Diagnostics; SDK-independent binary relay).
   echoBytes: (b64: string) => Result<string>;
   probeHead: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<HeadProbe>>;
-  /** Fetch one `.git`-relative path (optionally a byte range). Uncached in v1. */
+
+  // Production contract (spec §5/§6). All reads go through a connected repo so
+  // the backend can cache, de-duplicate, and isolate by auth context.
+  /** Register a repository (origin+auth+url → repoId); no fetching happens here. */
+  connectRepo: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<RepoHandle>>;
+  /** Fetch one `.git`-relative path for a connected repo. Cached & de-duplicated. */
   fetchGitPath: (
-    baseUrl: string,
+    repoId: string,
     path: string,
     range?: [number, number],
-    auth?: AuthTemplate,
   ) => Promise<Result<FetchResult>>;
+  /** Drop a repo's registration and cancel its pending fetches. */
+  disconnectRepo: (repoId: string) => Promise<Result<null>>;
+  /** Cache statistics for a connected repo. */
+  cacheStats: (repoId: string) => Promise<Result<CacheStats>>;
+  /** Clear one repo's cache, or (no arg) every repo's cache. */
+  clearCache: (repoId?: string) => Promise<Result<null>>;
+  /** Export decoded entries to the plugin data directory (implemented in Phase 10). */
+  exportToDataDir: (
+    repoId: string,
+    entries: { path: string; b64: string }[],
+  ) => Promise<Result<ExportResult>>;
+  /** Read the current resource limits. */
+  getConfig: () => Promise<Result<Config>>;
+  /** Merge a partial config and return the effective limits. */
+  setConfig: (partial: Partial<Config>) => Promise<Result<Config>>;
 };

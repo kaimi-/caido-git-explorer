@@ -12,7 +12,7 @@
  */
 import { type AuthContext, hashAuth, normalizeAuth } from "./auth";
 import type { createCache } from "./cache";
-import type { FetchOptions, FetchOutcome, createTransport } from "./transport";
+import { resolveUrl, type FetchOptions, type FetchOutcome, type createTransport } from "./transport";
 import type { AuthTemplate } from "shared";
 
 type Transport = Pick<ReturnType<typeof createTransport>, "fetchPath" | "probeRange">;
@@ -22,7 +22,7 @@ export type RegistryCfg = { concurrency: number };
 
 export type RepoHandle = { repoId: string; baseUrl: string };
 
-export type RegistryFetchResult = FetchOutcome & { cacheHit: boolean };
+export type RegistryFetchResult = FetchOutcome & { cacheHit: boolean; url: string };
 
 /** Canonical form of a base URL for identity: trimmed, no trailing slash or `.git`. */
 function normalizeUrl(baseUrl: string): string {
@@ -115,6 +115,7 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
     const existing = inflight.get(dedupKey);
     if (existing) return existing;
 
+    const url = resolveUrl(entry.baseUrl, path);
     const inner = async (): Promise<RegistryFetchResult> => {
       const cached = await cache.get(repoId, cacheKey);
       if (cached) {
@@ -125,6 +126,7 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
           byteLength: cached.length,
           fromRange: Boolean(opts.range),
           cacheHit: true,
+          url,
         };
       }
       await sem.acquire();
@@ -136,7 +138,7 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
         if (res.bytes && !token.aborted) {
           await cache.put(repoId, cacheKey, res.bytes, "raw");
         }
-        return { ...res, cacheHit: false };
+        return { ...res, cacheHit: false, url };
       } finally {
         sem.release();
       }

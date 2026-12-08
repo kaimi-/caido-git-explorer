@@ -240,8 +240,32 @@ export function toFetchResult(
 }
 
 /**
- * Legacy direct sender used by the Phase 1 diagnostics (`probeHead`, uncached
- * `fetchGitPath`). Superseded by the `RawSend` adapter in Task 2.7.
+ * Production `RawSend`: one GET through `sdk.requests.send`, never following
+ * redirects (the transport owns redirect policy). `sdk.requests.send` buffers
+ * the whole body, so `maxBytes` is advisory here — the transport's post-receipt
+ * size check (Task 2.4) is what rejects an oversized response.
+ */
+export function createSdkRawSend(sdk: SDK): RawSend {
+  return async (req) => {
+    const spec = new RequestSpec(req.url);
+    for (const [name, value] of Object.entries(req.headers)) {
+      spec.setHeader(name, value);
+    }
+    const sent = await sdk.requests.send(spec);
+    const response = sent.response;
+    const body = response.getBody();
+    return {
+      status: response.getCode(),
+      headers: response.getHeaders(),
+      bytes: body ? body.toRaw() : new Uint8Array(0),
+      finalUrl: req.url,
+    };
+  };
+}
+
+/**
+ * Legacy direct sender used by the Phase 1 diagnostics (`probeHead`).
+ * Production reads use `createSdkRawSend` + the transport + registry.
  */
 export async function sendRaw(
   sdk: SDK,
