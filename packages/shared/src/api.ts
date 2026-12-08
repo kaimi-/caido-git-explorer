@@ -24,5 +24,5 @@ export type API = {
   generateRandomString: (length: number) => Result<string>;
   // Runtime-prototype calls (Phase 1).
   echoBytes: (b64: string) => Result<string>;
-  probeHead: (baseUrl: string, auth?: AuthTemplate) => Result<HeadProbe>;
+  probeHead: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<HeadProbe>>;
 };

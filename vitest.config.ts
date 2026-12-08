@@ -1,6 +1,17 @@
+import { fileURLToPath } from "node:url";
+
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      // `caido:utils` is a Caido-runtime virtual module; stub it so backend
+      // modules that import RequestSpec can be unit-tested headlessly.
+      "caido:utils": fileURLToPath(
+        new URL("./test/stubs/caido-utils.ts", import.meta.url),
+      ),
+    },
+  },
   test: {
     // Default to a Node environment; component tests opt into a DOM via a
     // `// @vitest-environment happy-dom` pragma at the top of the file.
