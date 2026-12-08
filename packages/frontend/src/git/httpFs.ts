@@ -39,6 +39,9 @@ export type HttpFsStats = {
 export type HttpFsOptions = {
   /** Directory listings to synthesize, keyed by path (e.g. refs/*, objects/pack). */
   syntheticDirs?: Record<string, string[]>;
+  /** Lazy directory discovery (from info/refs, packed-refs, info/packs). Returns
+   * a listing, or null when the path is not one it synthesizes. */
+  discover?: (path: string) => Promise<string[] | null>;
 };
 
 export type PromiseFs = {
@@ -98,6 +101,10 @@ export function createHttpFs(
     const key = normalize(path);
     if (options.syntheticDirs && key in options.syntheticDirs) {
       return options.syntheticDirs[key]!;
+    }
+    if (options.discover) {
+      const listing = await options.discover(key);
+      if (listing) return listing;
     }
     // Minimal default: the pack directory is empty unless synthesized. Any
     // other directory read reports ENOENT so isomorphic-git falls back.

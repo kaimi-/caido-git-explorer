@@ -268,6 +268,17 @@ export function createObjectSource(
       const encoding = typeof opts === "string" ? opts : opts?.encoding;
       return encoding ? new TextDecoder().decode(synthetic) : synthetic;
     };
+
+    // Keep the pack directory empty for isomorphic-git while the ranged reader
+    // is active, so it never tries to read a whole packfile itself. Discovery
+    // may still synthesize the real listing at the httpFs layer for other uses.
+    const origReaddir = fs.promises.readdir.bind(fs.promises);
+    fs.promises.readdir = async (path: string) => {
+      if (normalize(typeof path === "string" ? path : String(path)).endsWith("objects/pack")) {
+        return [];
+      }
+      return origReaddir(path);
+    };
   }
 
   function reset(): void {

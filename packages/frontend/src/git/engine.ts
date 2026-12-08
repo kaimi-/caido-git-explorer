@@ -13,6 +13,7 @@ import {
   resolveRef,
 } from "isomorphic-git";
 
+import { synthesizeReaddir } from "./discovery";
 import type { GitFetcher } from "./fetcher";
 import { createHttpFs } from "./httpFs";
 import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
@@ -69,7 +70,9 @@ type IsoFs = Parameters<typeof resolveRef>[0]["fs"];
 export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): Engine {
   // The object source mounts onto the virtual FS so isomorphic-git reads packed
   // objects as synthetic loose objects (ranged reads, never a whole-pack GET).
-  const httpFs = createHttpFs(fetcher);
+  const httpFs = createHttpFs(fetcher, {
+    discover: (path) => synthesizeReaddir(fetcher, path),
+  });
   const objectSource = createObjectSource(fetcher, cfg);
   objectSource.mountInto(httpFs);
   const fs = httpFs as unknown as IsoFs;
