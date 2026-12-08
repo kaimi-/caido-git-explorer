@@ -47,7 +47,6 @@ Repository state and cache are scoped to the current Caido project.
   (e.g. SHA-256 repositories).
 - [`../THIRD-PARTY-LICENSES.md`](../THIRD-PARTY-LICENSES.md) — dependency and
   reference-project licenses.
-- `superpowers/` — the design doc and implementation plan.
 
 ## License
 

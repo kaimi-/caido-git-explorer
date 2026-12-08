@@ -1,8 +1,28 @@
+# Dependencies
 node_modules/
+
+# Build output
 dist/
-.superpowers/
-*.log
-.DS_Store
-pnpm-debug.log*
+*.tsbuildinfo
+
+# Caido local data
 .caido/
+
+# Tests / coverage / scratch
+coverage/
 .tmptest/
+
+# Agent & planning scratch
+.superpowers/
+docs/superpowers/
+
+# Logs
+*.log
+pnpm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
