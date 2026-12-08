@@ -31,3 +31,12 @@ export function createBackendFetcher(
     return result.value;
   });
 }
+
+/** A `GitFetcher` bound to an already-connected repo (no lazy connect). */
+export function createRepoFetcher(sdk: FrontendSDK, repoId: string): GitFetcher {
+  return rpcFetcher(async (path, range) => {
+    const result = await sdk.backend.fetchGitPath(repoId, path, range);
+    if (result.kind !== "Ok") throw new Error(result.error);
+    return result.value;
+  });
+}

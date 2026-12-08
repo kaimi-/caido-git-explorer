@@ -46,8 +46,11 @@ export type TreeEntry = {
   type: "blob" | "tree" | "commit";
 };
 
+export type RefList = { branches: string[]; tags: string[]; head: string | null };
+
 export type Engine = {
   connect(): Promise<ConnectInfo>;
+  listRefs(): Promise<RefList>;
   resolveRef(ref: string): Promise<string>;
   readCommit(oid: string): Promise<CommitInfo>;
   readTree(oid: string, filepath?: string): Promise<TreeEntry[]>;
@@ -90,6 +93,41 @@ export function createEngine(fetcher: GitFetcher): Engine {
         headOid = null;
       }
       return { headRef, headOid, objectFormat };
+    },
+
+    async listRefs() {
+      let head: string | null = null;
+      try {
+        head = (await currentBranch({ fs, gitdir, fullname: true })) ?? null;
+      } catch {
+        head = null;
+      }
+      // Parse the server-info advertisement when present. Deeper discovery
+      // (packed-refs, probing a path list, synthesized readdir) arrives in
+      // Phase 8; here a missing info/refs simply yields the HEAD branch.
+      const branches = new Set<string>();
+      const tags = new Set<string>();
+      try {
+        const info = (await createHttpFs(fetcher).promises.readFile(".git/info/refs", {
+          encoding: "utf8",
+        })) as string;
+        for (const line of info.split("\n")) {
+          const tab = line.indexOf("\t");
+          if (tab < 0) continue;
+          const ref = line.slice(tab + 1).trim();
+          if (ref.endsWith("^{}")) continue; // peeled tag target
+          if (ref.startsWith("refs/heads/")) branches.add(ref.slice("refs/heads/".length));
+          else if (ref.startsWith("refs/tags/")) tags.add(ref.slice("refs/tags/".length));
+        }
+      } catch {
+        /* no info/refs — rely on HEAD */
+      }
+      if (head?.startsWith("refs/heads/")) branches.add(head.slice("refs/heads/".length));
+      return {
+        branches: [...branches].sort(),
+        tags: [...tags].sort(),
+        head,
+      };
     },
 
     resolveRef: (ref) => resolveRef({ fs, gitdir, ref }),
