@@ -13,6 +13,15 @@ demand** as you navigate, without dumping the whole repository.
 > **never executed**; credentials are confined to the repository's own origin
 > and never sent cross-origin.
 
+![Git Explorer — lazy working-tree browser, source viewer and live request log](docs/screenshots/explorer.png)
+
+<p align="center">
+  <a href="docs/screenshots/history.png"><img src="docs/screenshots/history.png" width="46%" alt="Commit history, lazily paged"></a>
+  &nbsp;
+  <a href="docs/screenshots/metadata.png"><img src="docs/screenshots/metadata.png" width="46%" alt="Raw .git metadata viewer (logs/HEAD)"></a>
+</p>
+<p align="center"><sub>Lazy commit history · raw <code>.git</code> metadata viewer — click to enlarge</sub></p>
+
 ## Why
 
 Conventional `.git` dumpers download the entire repository before you can look
