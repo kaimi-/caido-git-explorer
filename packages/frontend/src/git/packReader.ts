@@ -175,6 +175,99 @@ async function gitObjectSha1(type: PackObjectType, content: Uint8Array): Promise
   return toHex(digest, 0, digest.length);
 }
 
+/** Raw packed object: a resolved type+data, or an unresolved delta + base ref. */
+export type RawPackObject =
+  | { type: number; data: Uint8Array }
+  | {
+      baseRef: { kind: "ofs"; value: number } | { kind: "ref"; value: string };
+      data: Uint8Array;
+    };
+
+const DEFAULT_MAX_OBJECT_BYTES = 100 * 1024 * 1024;
+
+/**
+ * Read the compressed byte window for one packed object via a single Range
+ * request. The object runs from its offset to `nextOffset` (exclusive); for the
+ * last object `nextOffset` is undefined and the window runs to EOF, from which
+ * the 20-byte pack trailer is stripped.
+ */
+async function readPackWindow(
+  fetcher: GitFetcher,
+  packName: string,
+  offset: number,
+  nextOffset: number | undefined,
+): Promise<Uint8Array> {
+  const isLast = nextOffset === undefined;
+  const end = isLast ? offset + LAST_OBJECT_WINDOW : nextOffset - 1;
+  const res = await fetcher(`.git/objects/pack/${packName}.pack`, [offset, end]);
+  if (!res.bytes) throw framingError(`pack body not found: ${packName}.pack`);
+  if (!isLast) return res.bytes;
+  if (res.bytes.length < PACK_TRAILER) throw framingError("pack window shorter than trailer");
+  return res.bytes.subarray(0, res.bytes.length - PACK_TRAILER);
+}
+
+/** Decode git's base-offset varint (OFS_DELTA) starting at `pos`. */
+function readOfsVarint(buf: Uint8Array, pos: number): { value: number; len: number } {
+  let c = buf[pos] ?? 0;
+  let value = c & 0x7f;
+  let i = 1;
+  while (c & 0x80) {
+    c = buf[pos + i] ?? 0;
+    value = (value + 1) * 128 + (c & 0x7f); // (value+1)<<7 | (c&0x7f), kept exact
+    i++;
+  }
+  return { value, len: i };
+}
+
+/**
+ * Read a single object's raw payload from a packfile with one Range request.
+ * Returns `{type,data}` for a plain object (inflated content), or
+ * `{baseRef,data}` for a delta object (the base reference plus the still-
+ * compressed-then-inflated delta instruction stream). Delta application is the
+ * caller's job (see `resolvePacked`). `packName` has no extension.
+ */
+export async function readPackedRaw(
+  fetcher: GitFetcher,
+  packName: string,
+  idx: ParsedIdx,
+  oid: string,
+  cfg: { maxObjectBytes?: number } = {},
+): Promise<RawPackObject> {
+  const maxObjectBytes = cfg.maxObjectBytes ?? DEFAULT_MAX_OBJECT_BYTES;
+  const hit = idx.byOid(oid);
+  if (!hit) throw framingError(`oid ${oid} not present in pack ${packName}`);
+  const entry = idx.ordered().find((e) => e.offset === hit.offset);
+  const nextOffset = entry?.nextOffset;
+
+  const window = await readPackWindow(fetcher, packName, hit.offset, nextOffset);
+  const header = parseObjectHeader(window);
+  if (header.size > maxObjectBytes) {
+    throw framingError(`packed object declares ${header.size} bytes, over cap ${maxObjectBytes}`);
+  }
+
+  if (header.type === 6) {
+    // OFS_DELTA: a base-offset varint, then the deflated delta stream.
+    const ofs = readOfsVarint(window, header.headerLen);
+    const deltaDeflated = window.subarray(header.headerLen + ofs.len);
+    const data = await inflate(deltaDeflated);
+    return { baseRef: { kind: "ofs", value: hit.offset - ofs.value }, data };
+  }
+  if (header.type === 7) {
+    // REF_DELTA: a 20-byte base oid, then the deflated delta stream.
+    const baseOid = toHex(window, header.headerLen, 20);
+    const deltaDeflated = window.subarray(header.headerLen + 20);
+    const data = await inflate(deltaDeflated);
+    return { baseRef: { kind: "ref", value: baseOid }, data };
+  }
+
+  if (!TYPE_NAMES[header.type]) throw framingError(`unknown pack object type ${header.type}`);
+  const data = await inflate(window.subarray(header.headerLen));
+  if (data.length !== header.size) {
+    throw framingError(`inflated size ${data.length} != declared ${header.size}`);
+  }
+  return { type: header.type, data };
+}
+
 /**
  * Read a single non-delta object from a packfile using one HTTP Range request.
  * `packName` is the base name without extension (e.g. `pack-abc123`).
