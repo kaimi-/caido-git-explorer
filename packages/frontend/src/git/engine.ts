@@ -15,6 +15,7 @@ import {
 
 import type { GitFetcher } from "./fetcher";
 import { createHttpFs } from "./httpFs";
+import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
 
 export type ObjectFormat = "sha1" | "sha256" | "unknown";
 
@@ -65,8 +66,13 @@ export type Engine = {
 // The exact `fs` client type isomorphic-git expects, derived from its own API.
 type IsoFs = Parameters<typeof resolveRef>[0]["fs"];
 
-export function createEngine(fetcher: GitFetcher): Engine {
-  const fs = createHttpFs(fetcher) as unknown as IsoFs;
+export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): Engine {
+  // The object source mounts onto the virtual FS so isomorphic-git reads packed
+  // objects as synthetic loose objects (ranged reads, never a whole-pack GET).
+  const httpFs = createHttpFs(fetcher);
+  const objectSource = createObjectSource(fetcher, cfg);
+  objectSource.mountInto(httpFs);
+  const fs = httpFs as unknown as IsoFs;
   const gitdir = ".git";
   const cache: Record<string, unknown> = {};
 
