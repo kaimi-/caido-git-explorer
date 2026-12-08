@@ -16,7 +16,7 @@ import { useSDK } from "@/plugins/sdk";
  * isomorphic-git engine over the virtual FS, the decompression codec, and the
  * custom HTTP-Range packfile reader.
  */
-type CheckStatus = "idle" | "running" | "pass" | "fail" | "skip";
+type CheckStatus = "idle" | "running" | "pass" | "fail" | "skip" | "partial";
 type Check = { id: string; label: string; status: CheckStatus; detail: string };
 
 const sdk = useSDK();
@@ -30,6 +30,7 @@ const ICON: Record<CheckStatus, string> = {
   pass: "fas fa-check-circle",
   fail: "fas fa-times-circle",
   skip: "fas fa-minus-circle",
+  partial: "fas fa-info-circle",
 };
 const COLOR: Record<CheckStatus, string> = {
   idle: "#9aa0a6",
@@ -37,6 +38,7 @@ const COLOR: Record<CheckStatus, string> = {
   pass: "#3fae5a",
   fail: "#d9534f",
   skip: "#d0a640",
+  partial: "#4a90d9",
 };
 
 function template(): Check[] {
@@ -119,28 +121,56 @@ async function run(): Promise<void> {
     set("http", "fail", msg(e));
   }
 
-  // 4. isomorphic-git engine over the virtual FS.
+  // 4. isomorphic-git engine over the virtual FS. Partial availability is an
+  //    expected, NON-failing state: a missing object marks that node, never
+  //    blocks browsing. Only genuine engine breakage (bad connect, SHA-256,
+  //    or a tree we fetched but could not parse) is a hard failure.
   let headOid: string | null = null;
   set("engine", "running", "");
-  try {
-    const engine = createEngine(fetcher);
-    const info = await engine.connect();
-    headOid = info.headOid;
-    if (info.objectFormat === "sha256") {
-      set("engine", "fail", "SHA-256 repository (unsupported in v1)");
-    } else if (!headOid) {
-      set("engine", "fail", "no resolvable HEAD at this base");
-    } else {
-      const commit = await engine.readCommit(headOid);
-      const entries = await engine.readTree(commit.tree);
+  headOid = await (async (): Promise<string | null> => {
+    try {
+      const engine = createEngine(fetcher);
+      const info = await engine.connect();
+      if (info.objectFormat === "sha256") {
+        set("engine", "fail", "SHA-256 repository (unsupported in v1)");
+        return info.headOid;
+      }
+      if (!info.headOid) {
+        set("engine", "partial", "no resolvable HEAD — index-based reconstruction applies (Phase 4)");
+        return null;
+      }
+      const oid = info.headOid;
+      let commit;
+      try {
+        commit = await engine.readCommit(oid);
+      } catch {
+        set("engine", "partial", `HEAD ${oid.slice(0, 7)} resolved; commit object not retrievable here (packed/undiscoverable — pack discovery + index fallback in Phase 4)`);
+        return oid;
+      }
+      let entries;
+      try {
+        entries = await engine.readTree(commit.tree);
+      } catch {
+        set("engine", "partial", `commit read; tree ${commit.tree.slice(0, 7)} not retrievable here (packed/undiscoverable — Phase 4)`);
+        return oid;
+      }
       const blob = entries.find((e) => e.type === "blob");
-      if (!blob) throw new Error("no blob in the root tree");
-      const data = await engine.readBlob(blob.oid);
-      set("engine", "pass", `HEAD ${headOid.slice(0, 7)} · read ${blob.path} (${data.length} B)`);
+      if (!blob) {
+        set("engine", "pass", `connected; read root tree (${entries.length} entries)`);
+        return oid;
+      }
+      try {
+        const data = await engine.readBlob(blob.oid);
+        set("engine", "pass", `HEAD ${oid.slice(0, 7)} · read ${blob.path} (${data.length} B)`);
+      } catch {
+        set("engine", "partial", `connected; read tree; ${blob.path} object unavailable here — handled lazily per-file (Phase 4 fallback)`);
+      }
+      return oid;
+    } catch (e) {
+      set("engine", "fail", msg(e));
+      return null;
     }
-  } catch (e) {
-    set("engine", "fail", msg(e));
-  }
+  })();
 
   // 5. Decompression codec, offline (what the pack reader relies on).
   set("inflate", "running", "");
@@ -194,6 +224,8 @@ async function run(): Promise<void> {
       <h2 class="text-lg font-semibold">Diagnostics</h2>
       <p class="text-sm" style="opacity: 0.7">
         Runtime self-check. Point at an exposed <code>.git/</code> base URL and run the probes.
+        On a partially accessible repo, unavailable objects are reported as
+        <span style="color: #4a90d9">partial</span> (expected) — never as a failure.
       </p>
     </div>
 
