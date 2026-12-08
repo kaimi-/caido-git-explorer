@@ -20,6 +20,8 @@ export type RawRequest = {
   url: string;
   method: string;
   headers: Record<string, string>;
+  /** Hint: a streaming sender should stop/abort once the body exceeds this. */
+  maxBytes?: number;
 };
 
 /** A raw HTTP response surfaced by a `RawSend`. */
@@ -29,6 +31,8 @@ export type RawResponse = {
   bytes: Uint8Array;
   /** The URL actually requested (redirects are not followed by the sender). */
   finalUrl: string;
+  /** Set when the sender stopped early because the body exceeded `maxBytes`. */
+  aborted?: boolean;
 };
 
 /** The transport's one dependency: perform one HTTP request, follow no redirect. */
@@ -126,7 +130,7 @@ function resolveLocation(loc: string, base: string): string | null {
 }
 
 /** Build a transport bound to a `RawSend` and config. */
-export function createTransport(send: RawSend, _cfg: TransportCfg) {
+export function createTransport(send: RawSend, cfg: TransportCfg) {
   function notAnObject(res: RawResponse): FetchOutcome {
     return {
       bytes: null,
@@ -138,12 +142,31 @@ export function createTransport(send: RawSend, _cfg: TransportCfg) {
     };
   }
 
+  function tooLarge(res: RawResponse): FetchOutcome {
+    return {
+      bytes: null,
+      status: res.status,
+      headers: res.headers,
+      byteLength: 0,
+      fromRange: false,
+      error: `response exceeds max size of ${cfg.maxResponseBytes} bytes`,
+    };
+  }
+
+  /** Reject (before using any bytes) a response too large to accept. */
+  function overCap(res: RawResponse): boolean {
+    if (res.aborted) return true;
+    const cl = header(res.headers, "content-length");
+    if (cl && Number(cl) > cfg.maxResponseBytes) return true;
+    return res.bytes.length > cfg.maxResponseBytes;
+  }
+
   async function sendOnce(url: string, opts: FetchOptions): Promise<RawResponse> {
     // Auth headers are applied ONLY when the target is same-origin with the
     // auth context — they are stripped on any cross-origin hop.
     const headers: Record<string, string> = { ...stripIfCrossOrigin(opts.auth, url) };
     if (opts.range) headers["Range"] = `bytes=${opts.range[0]}-${opts.range[1]}`;
-    return send({ url, method: "GET", headers });
+    return send({ url, method: "GET", headers, maxBytes: cfg.maxResponseBytes });
   }
 
   async function fetchPath(
@@ -164,6 +187,8 @@ export function createTransport(send: RawSend, _cfg: TransportCfg) {
       res = await sendOnce(target, opts);
       if (REDIRECT_STATUSES.has(res.status)) return notAnObject(res);
     }
+
+    if (overCap(res)) return tooLarge(res);
 
     const content = isContentStatus(res.status);
     if (content && looksLikeHtml(res.headers, res.bytes)) return notAnObject(res);

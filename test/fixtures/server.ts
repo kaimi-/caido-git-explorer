@@ -33,6 +33,8 @@ export type ServerOpts = {
   redirectCrossOrigin?: string;
   /** Return a 302 Location (absolute or relative) for a path, or null for none. */
   locationFor?: (urlPath: string) => string | null;
+  /** Omit the Content-Length header for matching paths (models chunked/unknown size). */
+  omitContentLength?: (urlPath: string) => boolean;
   /** Fixed listen port (default 0 = ephemeral). Used by the dev serve helper. */
   port?: number;
 };
@@ -190,8 +192,10 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
 
     const headers: Record<string, string> = {
       "content-type": "application/octet-stream",
-      "content-length": String(data.length),
     };
+    if (!(opts.omitContentLength && opts.omitContentLength(urlPath))) {
+      headers["content-length"] = String(data.length);
+    }
     if (opts.range) headers["accept-ranges"] = "bytes";
     finish(200, headers, data);
   }
