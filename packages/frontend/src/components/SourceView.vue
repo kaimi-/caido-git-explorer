@@ -1,15 +1,28 @@
 <script setup lang="ts">
-import { bracketMatching, defaultHighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
 import { css } from "@codemirror/lang-css";
 import { html } from "@codemirror/lang-html";
 import { javascript } from "@codemirror/lang-javascript";
 import { json } from "@codemirror/lang-json";
 import { markdown } from "@codemirror/lang-markdown";
 import { python } from "@codemirror/lang-python";
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
+import {
+  bracketMatching,
+  defaultHighlightStyle,
+  syntaxHighlighting,
+} from "@codemirror/language";
+import {
+  highlightSelectionMatches,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
 import { Compartment, EditorState, type Extension } from "@codemirror/state";
-import { EditorView, highlightActiveLineGutter, keymap, lineNumbers } from "@codemirror/view";
+import {
+  EditorView,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from "@codemirror/view";
 import { onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 /**
@@ -65,9 +78,20 @@ function build(): void {
         EditorView.editable.of(false),
         wrapComp.of(props.wrap ? EditorView.lineWrapping : []),
         EditorView.theme({
-          "&": { height: "100%", backgroundColor: "transparent", fontSize: "12px" },
-          ".cm-scroller": { overflow: "auto", fontFamily: "ui-monospace, SFMono-Regular, monospace" },
-          ".cm-gutters": { backgroundColor: "transparent", border: "none", opacity: "0.55" },
+          "&": {
+            height: "100%",
+            backgroundColor: "transparent",
+            fontSize: "12px",
+          },
+          ".cm-scroller": {
+            overflow: "auto",
+            fontFamily: "ui-monospace, SFMono-Regular, monospace",
+          },
+          ".cm-gutters": {
+            backgroundColor: "transparent",
+            border: "none",
+            opacity: "0.55",
+          },
           ".cm-activeLineGutter": { backgroundColor: "transparent" },
         }),
       ],
@@ -83,7 +107,10 @@ watch(
 );
 watch(
   () => props.wrap,
-  (w) => view?.dispatch({ effects: wrapComp.reconfigure(w ? EditorView.lineWrapping : []) }),
+  (w) =>
+    view?.dispatch({
+      effects: wrapComp.reconfigure(w ? EditorView.lineWrapping : []),
+    }),
 );
 onBeforeUnmount(() => view?.destroy());
 </script>

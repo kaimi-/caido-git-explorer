@@ -32,7 +32,9 @@ function showReflog(): void {
 const commits = computed(() => props.store.history.value);
 const reflog = computed(() => props.store.reflog.value);
 const recovered = computed(() => props.store.recovered.value);
-const historicalCount = computed(() => recovered.value.filter((r) => !r.live).length);
+const historicalCount = computed(
+  () => recovered.value.filter((r) => !r.live).length,
+);
 
 function firstLine(message: string): string {
   const nl = message.indexOf("\n");
@@ -81,12 +83,16 @@ function rowClass(entry: ReflogRow): string {
         @click="showReflog"
       />
       <span v-if="mode === 'reflog'" class="ml-2" style="opacity: 0.6">
-        {{ recovered.length }} commits · {{ historicalCount }} not on any current ref
+        {{ recovered.length }} commits · {{ historicalCount }} not on any
+        current ref
       </span>
     </div>
 
     <!-- Commits (ancestry) -->
-    <div v-if="mode === 'commits'" class="flex-1 min-h-0 overflow-auto p-2 flex flex-col gap-1">
+    <div
+      v-if="mode === 'commits'"
+      class="flex-1 min-h-0 overflow-auto p-2 flex flex-col gap-1"
+    >
       <div
         v-for="commit in commits"
         :key="commit.oid"
@@ -95,7 +101,9 @@ function rowClass(entry: ReflogRow): string {
       >
         <div class="flex items-center gap-2 text-sm">
           <code style="opacity: 0.7">{{ commit.oid.slice(0, 7) }}</code>
-          <span class="font-medium truncate flex-1">{{ firstLine(commit.message) }}</span>
+          <span class="font-medium truncate flex-1">{{
+            firstLine(commit.message)
+          }}</span>
           <Button
             icon="fas fa-folder-open"
             label="Browse"
@@ -108,7 +116,9 @@ function rowClass(entry: ReflogRow): string {
         <div class="flex gap-3 text-xs" style="opacity: 0.65">
           <span>{{ commit.author.name }}</span>
           <span>{{ when((commit as CommitInfo).author.timestamp) }}</span>
-          <span v-if="commit.parents.length > 1">{{ commit.parents.length }} parents (merge)</span>
+          <span v-if="commit.parents.length > 1"
+            >{{ commit.parents.length }} parents (merge)</span
+          >
         </div>
       </div>
 
@@ -121,10 +131,18 @@ function rowClass(entry: ReflogRow): string {
           severity="secondary"
           @click="store.loadMoreHistory()"
         />
-        <span v-if="store.historyDone.value && commits.length > 0" class="text-xs" style="opacity: 0.5">
+        <span
+          v-if="store.historyDone.value && commits.length > 0"
+          class="text-xs"
+          style="opacity: 0.5"
+        >
           End of history ({{ commits.length }} commits).
         </span>
-        <span v-if="store.historyLoading.value && commits.length === 0" class="text-xs" style="opacity: 0.6">
+        <span
+          v-if="store.historyLoading.value && commits.length === 0"
+          class="text-xs"
+          style="opacity: 0.6"
+        >
           <i class="fas fa-spinner fa-spin" /> Loading history…
         </span>
         <span
@@ -140,8 +158,9 @@ function rowClass(entry: ReflogRow): string {
     <!-- Reflog (recovered commits) -->
     <div v-else class="flex-1 min-h-0 overflow-auto p-2 flex flex-col gap-1">
       <p class="text-xs px-1 pb-1" style="opacity: 0.6">
-        Commits mentioned by the reflog. "historical" entries are not on any current
-        branch or tag — often reset/rebased/amended work. Browse any to inspect it.
+        Commits mentioned by the reflog. "historical" entries are not on any
+        current branch or tag — often reset/rebased/amended work. Browse any to
+        inspect it.
       </p>
       <div
         v-for="(entry, i) in reflog"
@@ -168,7 +187,9 @@ function rowClass(entry: ReflogRow): string {
         </div>
         <div class="flex gap-3 text-xs items-center" style="opacity: 0.65">
           <span style="opacity: 0.8">
-            <code>{{ zero(entry.oldOid) ? "∅" : entry.oldOid.slice(0, 7) }}</code>
+            <code>{{
+              zero(entry.oldOid) ? "∅" : entry.oldOid.slice(0, 7)
+            }}</code>
             →
             <code>{{ entry.newOid.slice(0, 7) }}</code>
           </span>
@@ -177,10 +198,18 @@ function rowClass(entry: ReflogRow): string {
           <span style="opacity: 0.5">{{ entry.source }}</span>
         </div>
       </div>
-      <span v-if="store.reflogLoading.value && reflog.length === 0" class="text-xs px-1" style="opacity: 0.6">
+      <span
+        v-if="store.reflogLoading.value && reflog.length === 0"
+        class="text-xs px-1"
+        style="opacity: 0.6"
+      >
         <i class="fas fa-spinner fa-spin" /> Loading reflog…
       </span>
-      <span v-else-if="reflog.length === 0" class="text-xs px-1" style="opacity: 0.6">
+      <span
+        v-else-if="reflog.length === 0"
+        class="text-xs px-1"
+        style="opacity: 0.6"
+      >
         No reflog available (the server may not expose <code>logs/</code>).
       </span>
     </div>

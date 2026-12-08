@@ -10,19 +10,31 @@
  *   - a concurrency semaphore bounding parallel sends per registry,
  *   - cancellation: `disconnect` rejects every pending fetch for the repo.
  */
-import { type AuthContext, hashAuth, normalizeAuth } from "./auth";
-import type { createCache } from "./cache";
-import { resolveUrl, type FetchOptions, type FetchOutcome, type createTransport } from "./transport";
 import type { AuthTemplate } from "shared";
 
-type Transport = Pick<ReturnType<typeof createTransport>, "fetchPath" | "probeRange">;
+import { type AuthContext, hashAuth, normalizeAuth } from "./auth";
+import type { createCache } from "./cache";
+import {
+  type createTransport,
+  type FetchOptions,
+  type FetchOutcome,
+  resolveUrl,
+} from "./transport";
+
+type Transport = Pick<
+  ReturnType<typeof createTransport>,
+  "fetchPath" | "probeRange"
+>;
 type Cache = ReturnType<typeof createCache>;
 
 export type RegistryCfg = { concurrency: number };
 
 export type RepoHandle = { repoId: string; baseUrl: string };
 
-export type RegistryFetchResult = FetchOutcome & { cacheHit: boolean; url: string };
+export type RegistryFetchResult = FetchOutcome & {
+  cacheHit: boolean;
+  url: string;
+};
 
 /** Canonical form of a base URL for identity: trimmed, no trailing slash or `.git`. */
 function normalizeUrl(baseUrl: string): string {
@@ -80,7 +92,11 @@ function createSemaphore(max: number) {
   return { acquire, release };
 }
 
-export function createRegistry(transport: Transport, cache: Cache, cfg: RegistryCfg) {
+export function createRegistry(
+  transport: Transport,
+  cache: Cache,
+  cfg: RegistryCfg,
+) {
   type Entry = { baseUrl: string; auth: AuthContext; token: AbortToken };
   const repos = new Map<string, Entry>();
   const inflight = new Map<string, Promise<RegistryFetchResult>>();
@@ -93,7 +109,11 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
     const authCtx = normalizeAuth(auth, baseUrl);
     const canonical = normalizeUrl(baseUrl);
     const repoId = `${hashAuth(authCtx)}@${canonical}`;
-    repos.set(repoId, { baseUrl: canonical, auth: authCtx, token: createAbortToken() });
+    repos.set(repoId, {
+      baseUrl: canonical,
+      auth: authCtx,
+      token: createAbortToken(),
+    });
     return { repoId, baseUrl: canonical };
   }
 
@@ -146,7 +166,10 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
 
     // Race the whole operation against the repo's abort token so `disconnect`
     // rejects it immediately, even before it reaches its first await.
-    const promise = Promise.race([inner(), token.signal]) as Promise<RegistryFetchResult>;
+    const promise = Promise.race([
+      inner(),
+      token.signal,
+    ]) as Promise<RegistryFetchResult>;
     inflight.set(dedupKey, promise);
     const cleanup = (): void => {
       inflight.delete(dedupKey);
@@ -157,7 +180,8 @@ export function createRegistry(transport: Transport, cache: Cache, cfg: Registry
 
   function disconnect(repoId: string): void {
     const entry = repos.get(repoId);
-    if (entry) entry.token.abort(new Error("cancelled: repository disconnected"));
+    if (entry)
+      entry.token.abort(new Error("cancelled: repository disconnected"));
     repos.delete(repoId);
     for (const key of [...inflight.keys()]) {
       if (key.startsWith(`${repoId}\u0000`)) inflight.delete(key);

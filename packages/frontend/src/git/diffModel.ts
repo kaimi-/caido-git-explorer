@@ -1,5 +1,5 @@
 import { decodeText, isBinary } from "./bytes";
-import { lineDiff, type DiffRow } from "./lineDiff";
+import { type DiffRow, lineDiff } from "./lineDiff";
 
 /**
  * Diff two blob revisions. If either side is binary, report that instead of

@@ -5,9 +5,14 @@ import Select from "primevue/select";
 import Tag from "primevue/tag";
 import { computed, ref, watch } from "vue";
 
-import type { RepoStore } from "@/state/repo";
+import {
+  connectDisabled,
+  headSummary,
+  normalizeBaseUrl,
+  statusChip,
+} from "./toolbarModel";
 
-import { connectDisabled, headSummary, normalizeBaseUrl, statusChip } from "./toolbarModel";
+import type { RepoStore } from "@/state/repo";
 
 /**
  * Repository toolbar: editable `.git/` base URL, connect/disconnect, a
@@ -29,7 +34,9 @@ watch(
 );
 
 const status = computed(() => store.connection.value.status);
-const disabled = computed(() => connectDisabled(status.value, normalizeBaseUrl(urlInput.value)));
+const disabled = computed(() =>
+  connectDisabled(status.value, normalizeBaseUrl(urlInput.value)),
+);
 const chip = computed(() => statusChip(store.connection.value));
 const head = computed(() => headSummary(store.repo.value));
 const isConnected = computed(() => status.value === "connected");
@@ -55,7 +62,10 @@ function onSelectRef(value: string): void {
 </script>
 
 <template>
-  <div class="flex flex-col gap-2 p-3" style="border-bottom: 1px solid rgba(128, 128, 128, 0.25)">
+  <div
+    class="flex flex-col gap-2 p-3"
+    style="border-bottom: 1px solid rgba(128, 128, 128, 0.25)"
+  >
     <div class="flex gap-2 items-center flex-wrap">
       <InputText
         v-model="urlInput"

@@ -7,9 +7,9 @@
  */
 import type { AuthTemplate } from "shared";
 
-import type { FrontendSDK } from "@/types";
+import { type GitFetcher, rpcFetcher } from "./fetcher";
 
-import { rpcFetcher, type GitFetcher } from "./fetcher";
+import type { FrontendSDK } from "@/types";
 
 export function createBackendFetcher(
   sdk: FrontendSDK,
@@ -33,7 +33,10 @@ export function createBackendFetcher(
 }
 
 /** A `GitFetcher` bound to an already-connected repo (no lazy connect). */
-export function createRepoFetcher(sdk: FrontendSDK, repoId: string): GitFetcher {
+export function createRepoFetcher(
+  sdk: FrontendSDK,
+  repoId: string,
+): GitFetcher {
   return rpcFetcher(async (path, range) => {
     const result = await sdk.backend.fetchGitPath(repoId, path, range);
     if (result.kind !== "Ok") throw new Error(result.error);

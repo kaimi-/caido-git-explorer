@@ -20,21 +20,38 @@ function rowStyle(type: "ctx" | "add" | "del"): string {
 
 <template>
   <div class="h-full min-h-0 overflow-auto font-mono text-xs">
-    <div v-if="diff.error" class="p-3" style="color: #d9534f">Diff failed: {{ diff.error }}</div>
-    <div v-else-if="!diff.result" class="p-3" style="opacity: 0.6">Computing diff…</div>
+    <div v-if="diff.error" class="p-3" style="color: #d9534f">
+      Diff failed: {{ diff.error }}
+    </div>
+    <div v-else-if="!diff.result" class="p-3" style="opacity: 0.6">
+      Computing diff…
+    </div>
     <div v-else-if="diff.result.binary" class="p-3" style="opacity: 0.8">
       Binary file — contents differ (not shown).
     </div>
     <table v-else class="w-full border-collapse">
       <tbody>
-        <tr v-for="(row, i) in diff.result.rows" :key="i" :style="rowStyle(row.type)">
-          <td class="px-2 text-right select-none" style="opacity: 0.4; width: 3rem">
+        <tr
+          v-for="(row, i) in diff.result.rows"
+          :key="i"
+          :style="rowStyle(row.type)"
+        >
+          <td
+            class="px-2 text-right select-none"
+            style="opacity: 0.4; width: 3rem"
+          >
             {{ row.aLine ?? "" }}
           </td>
-          <td class="px-2 text-right select-none" style="opacity: 0.4; width: 3rem">
+          <td
+            class="px-2 text-right select-none"
+            style="opacity: 0.4; width: 3rem"
+          >
             {{ row.bLine ?? "" }}
           </td>
-          <td class="px-1 text-center select-none" style="width: 1rem; opacity: 0.7">
+          <td
+            class="px-1 text-center select-none"
+            style="width: 1rem; opacity: 0.7"
+          >
             {{ sign(row.type) }}
           </td>
           <td class="px-2 whitespace-pre-wrap break-all">{{ row.text }}</td>

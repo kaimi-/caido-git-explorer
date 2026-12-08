@@ -7,13 +7,19 @@ import type { AuthTemplate } from "shared";
  * for a single object fetch. Keeping them pure makes them unit-testable without
  * the Caido SDK; `integration/index` adapts the live request objects to these.
  */
-export type RequestInfo = { host: string; port: number; isTls: boolean; path: string };
+export type RequestInfo = {
+  host: string;
+  port: number;
+  isTls: boolean;
+  path: string;
+};
 
 /** Build the repository `.git/` base URL from a selected request. */
 export function deriveGitBaseUrl(req: RequestInfo): string {
   const scheme = req.isTls ? "https" : "http";
   const defaultPort = req.isTls ? 443 : 80;
-  const authority = req.port === defaultPort ? req.host : `${req.host}:${req.port}`;
+  const authority =
+    req.port === defaultPort ? req.host : `${req.host}:${req.port}`;
   const origin = `${scheme}://${authority}`;
   // If the request already points inside a .git directory, root the repo there
   // (handles repos exposed under a subpath); otherwise use the origin root.
@@ -44,7 +50,9 @@ export function parseRawHeaders(raw: string): Record<string, string> {
  * can reuse the session — never the whole header set, which could leak unrelated
  * context. The backend confines these to the repository's own origin.
  */
-export function deriveAuthTemplate(headers: Record<string, string>): AuthTemplate | undefined {
+export function deriveAuthTemplate(
+  headers: Record<string, string>,
+): AuthTemplate | undefined {
   const picked: Record<string, string> = {};
   for (const [k, v] of Object.entries(headers)) {
     if (/^(authorization|cookie)$/i.test(k)) picked[k] = v;
@@ -53,10 +61,18 @@ export function deriveAuthTemplate(headers: Record<string, string>): AuthTemplat
 }
 
 /** Connection info for Replay's `createSession`, derived from a base URL. */
-export function connectionInfoFor(baseUrl: string): { host: string; port: number; isTLS: boolean } {
+export function connectionInfoFor(baseUrl: string): {
+  host: string;
+  port: number;
+  isTLS: boolean;
+} {
   const u = new URL(baseUrl);
   const isTLS = u.protocol === "https:";
-  return { host: u.hostname, port: u.port ? Number(u.port) : isTLS ? 443 : 80, isTLS };
+  return {
+    host: u.hostname,
+    port: u.port ? Number(u.port) : isTLS ? 443 : 80,
+    isTLS,
+  };
 }
 
 /** Raw HTTP/1.1 GET request text for a full URL, with credential headers. */
@@ -64,7 +80,8 @@ export function buildRawRequest(fullUrl: string, auth?: AuthTemplate): string {
   const u = new URL(fullUrl);
   const target = u.pathname + u.search;
   const lines = [`GET ${target} HTTP/1.1`, `Host: ${u.host}`, "Accept: */*"];
-  for (const [k, v] of Object.entries(auth?.headers ?? {})) lines.push(`${k}: ${v}`);
+  for (const [k, v] of Object.entries(auth?.headers ?? {}))
+    lines.push(`${k}: ${v}`);
   lines.push("Connection: close");
   return lines.join("\r\n") + "\r\n\r\n";
 }

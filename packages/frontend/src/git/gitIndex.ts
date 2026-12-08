@@ -10,7 +10,8 @@ export type GitIndexEntry = { path: string; oid: string; mode: string };
 
 function toHex(buf: Uint8Array, start: number, len: number): string {
   let s = "";
-  for (let i = 0; i < len; i++) s += (buf[start + i] ?? 0).toString(16).padStart(2, "0");
+  for (let i = 0; i < len; i++)
+    s += (buf[start + i] ?? 0).toString(16).padStart(2, "0");
   return s;
 }
 
@@ -20,7 +21,8 @@ export function parseGitIndex(bytes: Uint8Array): GitIndexEntry[] {
   if (bytes.length < 12) throw new Error("git index too short");
   const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const magic = String.fromCharCode(bytes[0]!, bytes[1]!, bytes[2]!, bytes[3]!);
-  if (magic !== "DIRC") throw new Error("not a git index (missing DIRC signature)");
+  if (magic !== "DIRC")
+    throw new Error("not a git index (missing DIRC signature)");
   const version = dv.getUint32(4);
   if (version < 2 || version > 3) {
     throw new Error(`unsupported git index version ${version}`);

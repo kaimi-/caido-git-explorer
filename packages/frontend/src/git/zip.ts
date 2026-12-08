@@ -26,7 +26,9 @@ function crc32(bytes: Uint8Array): number {
 }
 
 async function deflateRaw(bytes: Uint8Array): Promise<Uint8Array> {
-  const stream = new Response(bytes).body!.pipeThrough(new CompressionStream("deflate-raw"));
+  const stream = new Response(bytes).body!.pipeThrough(
+    new CompressionStream("deflate-raw"),
+  );
   const buf = await new Response(stream).arrayBuffer();
   return new Uint8Array(buf);
 }

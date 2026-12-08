@@ -50,7 +50,9 @@ function openPending(): void {
 
 let subscription: { stop: () => void } | null = null;
 onMounted(() => {
-  subscription = sdk.backend.onEvent("fetch:log", (payload) => store.logFetch(payload));
+  subscription = sdk.backend.onEvent("fetch:log", (payload) =>
+    store.logFetch(payload),
+  );
   openPending(); // a command may have set this before the page mounted
 });
 // And while the page is already open, react to a later command.
@@ -111,7 +113,12 @@ onUnmounted(() => subscription?.stop());
     </div>
 
     <div v-else class="flex-1 min-h-0">
-      <Splitter v-if="view === 'explorer'" class="h-full" :gutter-size="6" style="border: none">
+      <Splitter
+        v-if="view === 'explorer'"
+        class="h-full"
+        :gutter-size="6"
+        style="border: none"
+      >
         <SplitterPanel :size="32" :min-size="15" class="min-w-0">
           <Tree :store="store" />
         </SplitterPanel>
@@ -119,7 +126,11 @@ onUnmounted(() => subscription?.stop());
           <Viewer :store="store" />
         </SplitterPanel>
       </Splitter>
-      <History v-else-if="view === 'history'" :store="store" @browse="browseCommit" />
+      <History
+        v-else-if="view === 'history'"
+        :store="store"
+        @browse="browseCommit"
+      />
       <Metadata v-else :store="store" />
     </div>
 

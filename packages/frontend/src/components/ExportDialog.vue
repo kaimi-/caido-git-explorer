@@ -50,7 +50,10 @@ function filename(): string {
   } catch {
     /* keep default */
   }
-  const ref = (store.currentRef.value ?? "HEAD").replace(/[^a-zA-Z0-9._-]+/g, "-");
+  const ref = (store.currentRef.value ?? "HEAD").replace(
+    /[^a-zA-Z0-9._-]+/g,
+    "-",
+  );
   return `${host}-${ref}.zip`;
 }
 
@@ -104,11 +107,12 @@ async function confirmExport(): Promise<void> {
         <template v-else-if="phase === 'ready'">
           <p>
             Export <strong>{{ files.length }}</strong> file(s) from
-            <code>{{ store.currentRef.value ?? "HEAD" }}</code> as a compressed ZIP.
+            <code>{{ store.currentRef.value ?? "HEAD" }}</code> as a compressed
+            ZIP.
           </p>
           <p style="opacity: 0.7">
-            This fetches each file on demand. Objects that are unavailable will be
-            skipped, not fail the export.
+            This fetches each file on demand. Objects that are unavailable will
+            be skipped, not fail the export.
           </p>
           <p v-if="truncated" style="color: #d0a640">
             Note: the file list was capped; the archive will be partial.
@@ -127,7 +131,9 @@ async function confirmExport(): Promise<void> {
           </p>
         </template>
 
-        <p v-else-if="phase === 'error'" style="color: #d9534f">{{ message }}</p>
+        <p v-else-if="phase === 'error'" style="color: #d9534f">
+          {{ message }}
+        </p>
       </div>
 
       <template #footer>

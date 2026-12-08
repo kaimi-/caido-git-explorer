@@ -1,19 +1,20 @@
-import { Classic } from "@caido/primevue";
 import { Buffer } from "buffer";
+
+import { Classic } from "@caido/primevue";
 import PrimeVue from "primevue/config";
 import { createApp } from "vue";
-
-// isomorphic-git expects a global `Buffer` in the browser runtime. Install the
-// polyfill before any engine code runs.
-if (typeof (globalThis as { Buffer?: unknown }).Buffer === "undefined") {
-  (globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
-}
 
 import { registerIntegrations } from "./integration";
 import { SDKPlugin } from "./plugins/sdk";
 import "./styles/index.css";
 import type { FrontendSDK } from "./types";
 import App from "./views/App.vue";
+
+// isomorphic-git expects a global `Buffer` in the browser runtime. Install the
+// polyfill before any engine code runs.
+if (typeof (globalThis as { Buffer?: unknown }).Buffer === "undefined") {
+  (globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
+}
 
 // This is the entry point for the frontend plugin
 export const init = (sdk: FrontendSDK) => {

@@ -10,8 +10,8 @@
  *  - partial-tolerant: a missing or unreachable base yields `{unavailable}`
  *    rather than a throw or a hang, so one broken object never blocks the rest.
  */
-import { gitObjectSha1, type RawPackObject } from "./packReader";
 import { MAX_OBJECT_BYTES, ResourceLimitError } from "./limits";
+import { gitObjectSha1, type RawPackObject } from "./packReader";
 
 export type GitTypeName = "commit" | "tree" | "blob" | "tag";
 
@@ -46,12 +46,17 @@ export type ObjectSources = {
   maxObjectBytes?: number;
 };
 
-function isDelta(raw: RawPackObject): raw is Extract<RawPackObject, { baseRef: unknown }> {
+function isDelta(
+  raw: RawPackObject,
+): raw is Extract<RawPackObject, { baseRef: unknown }> {
   return "baseRef" in raw;
 }
 
 /** Read a LEB128 varint (low-order group first); returns value and byte length. */
-function readVarint(buf: Uint8Array, pos: number): { value: number; len: number } {
+function readVarint(
+  buf: Uint8Array,
+  pos: number,
+): { value: number; len: number } {
   let value = 0;
   let shift = 0;
   let i = 0;
@@ -78,7 +83,9 @@ export function applyDelta(
   const src = readVarint(delta, p);
   p += src.len;
   if (src.value !== base.length) {
-    throw new Error(`delta source size ${src.value} != base length ${base.length}`);
+    throw new Error(
+      `delta source size ${src.value} != base length ${base.length}`,
+    );
   }
   const tgt = readVarint(delta, p);
   p += tgt.len;
@@ -87,7 +94,9 @@ export function applyDelta(
   // attacker-controlled, so a tiny delta can declare a multi-GB target and OOM
   // the tab. This closes the decompression-bomb gap on the delta path.
   if (tgt.value > maxOut) {
-    throw new ResourceLimitError(`delta target size ${tgt.value} exceeds cap ${maxOut}`);
+    throw new ResourceLimitError(
+      `delta target size ${tgt.value} exceeds cap ${maxOut}`,
+    );
   }
 
   const out = new Uint8Array(tgt.value);
@@ -106,7 +115,8 @@ export function applyDelta(
       if (cmd & 0x20) size |= delta[p++]! << 8;
       if (cmd & 0x40) size |= delta[p++]! << 16;
       if (size === 0) size = 0x10000;
-      if (offset + size > base.length) throw new Error("delta copy out of base range");
+      if (offset + size > base.length)
+        throw new Error("delta copy out of base range");
       out.set(base.subarray(offset, offset + size), outPos);
       outPos += size;
     } else if (cmd !== 0) {
@@ -118,7 +128,8 @@ export function applyDelta(
       throw new Error("invalid delta opcode 0x00");
     }
   }
-  if (outPos !== tgt.value) throw new Error(`delta produced ${outPos} bytes, expected ${tgt.value}`);
+  if (outPos !== tgt.value)
+    throw new Error(`delta produced ${outPos} bytes, expected ${tgt.value}`);
   return out;
 }
 
@@ -165,7 +176,8 @@ async function resolveRaw(
     if (!type) return { unavailable: true, reason: `unknown type ${raw.type}` };
     return { type, data: raw.data };
   }
-  if (depth >= sources.maxDeltaDepth) return { unavailable: true, reason: "depth" };
+  if (depth >= sources.maxDeltaDepth)
+    return { unavailable: true, reason: "depth" };
 
   let base: ResolveResult;
   if (raw.baseRef.kind === "ref") {
@@ -188,7 +200,10 @@ async function resolveRaw(
     const cap = sources.maxObjectBytes ?? MAX_OBJECT_BYTES;
     return { type: base.type, data: applyDelta(base.data, raw.data, cap) };
   } catch (e) {
-    return { unavailable: true, reason: e instanceof Error ? e.message : "delta failed" };
+    return {
+      unavailable: true,
+      reason: e instanceof Error ? e.message : "delta failed",
+    };
   }
 }
 

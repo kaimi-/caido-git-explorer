@@ -51,12 +51,15 @@ function deltaUnsupported(type: number): Error & { code: string } {
 
 function toHex(buf: Uint8Array, start: number, len: number): string {
   let s = "";
-  for (let i = 0; i < len; i++) s += (buf[start + i] ?? 0).toString(16).padStart(2, "0");
+  for (let i = 0; i < len; i++)
+    s += (buf[start + i] ?? 0).toString(16).padStart(2, "0");
   return s;
 }
 
 /** An idx entry augmented with the next object's offset (byte-length bound). */
-export type OrderedPackEntry = PackIndexEntry & { nextOffset: number | undefined };
+export type OrderedPackEntry = PackIndexEntry & {
+  nextOffset: number | undefined;
+};
 
 /** A parsed v2 pack index with oid lookup and offset ordering. */
 export type ParsedIdx = {
@@ -82,7 +85,8 @@ export function parseIdx(idx: Uint8Array): ParsedIdx {
     throw framingError("unsupported pack index (missing v2 magic)");
   }
   const version = dv.getUint32(4);
-  if (version !== 2) throw framingError(`unsupported pack index version ${version}`);
+  if (version !== 2)
+    throw framingError(`unsupported pack index version ${version}`);
 
   const fanoutBase = 8;
   const count = dv.getUint32(fanoutBase + 255 * 4);
@@ -157,12 +161,18 @@ function parseObjectHeader(buf: Uint8Array): {
 }
 
 /** Inflate a zlib stream with an output cap (decompression-bomb guard). */
-function inflate(deflated: Uint8Array, cap = DEFAULT_MAX_OBJECT_BYTES): Promise<Uint8Array> {
+function inflate(
+  deflated: Uint8Array,
+  cap = DEFAULT_MAX_OBJECT_BYTES,
+): Promise<Uint8Array> {
   return inflateCapped(deflated, cap, "deflate");
 }
 
 /** Compute the Git object id: SHA-1 of `"<type> <size>\0" + content`. */
-export async function gitObjectSha1(type: PackObjectType, content: Uint8Array): Promise<string> {
+export async function gitObjectSha1(
+  type: PackObjectType,
+  content: Uint8Array,
+): Promise<string> {
   const prefix = new TextEncoder().encode(`${type} ${content.length}\0`);
   const full = new Uint8Array(prefix.length + content.length);
   full.set(prefix, 0);
@@ -195,15 +205,22 @@ async function readPackWindow(
 ): Promise<Uint8Array> {
   const isLast = nextOffset === undefined;
   const end = isLast ? offset + LAST_OBJECT_WINDOW : nextOffset - 1;
-  const res = await fetcher(`.git/objects/pack/${packName}.pack`, [offset, end]);
+  const res = await fetcher(`.git/objects/pack/${packName}.pack`, [
+    offset,
+    end,
+  ]);
   if (!res.bytes) throw framingError(`pack body not found: ${packName}.pack`);
   if (!isLast) return res.bytes;
-  if (res.bytes.length < PACK_TRAILER) throw framingError("pack window shorter than trailer");
+  if (res.bytes.length < PACK_TRAILER)
+    throw framingError("pack window shorter than trailer");
   return res.bytes.subarray(0, res.bytes.length - PACK_TRAILER);
 }
 
 /** Decode git's base-offset varint (OFS_DELTA) starting at `pos`. */
-function readOfsVarint(buf: Uint8Array, pos: number): { value: number; len: number } {
+function readOfsVarint(
+  buf: Uint8Array,
+  pos: number,
+): { value: number; len: number } {
   let c = buf[pos] ?? 0;
   let value = c & 0x7f;
   let i = 1;
@@ -250,7 +267,9 @@ export async function readPackedRawAt(
   const window = await readPackWindow(fetcher, packName, offset, nextOffset);
   const header = parseObjectHeader(window);
   if (header.size > maxObjectBytes) {
-    throw framingError(`packed object declares ${header.size} bytes, over cap ${maxObjectBytes}`);
+    throw framingError(
+      `packed object declares ${header.size} bytes, over cap ${maxObjectBytes}`,
+    );
   }
 
   if (header.type === 6) {
@@ -268,10 +287,13 @@ export async function readPackedRawAt(
     return { baseRef: { kind: "ref", value: baseOid }, data };
   }
 
-  if (!TYPE_NAMES[header.type]) throw framingError(`unknown pack object type ${header.type}`);
+  if (!TYPE_NAMES[header.type])
+    throw framingError(`unknown pack object type ${header.type}`);
   const data = await inflate(window.subarray(header.headerLen), maxObjectBytes);
   if (data.length !== header.size) {
-    throw framingError(`inflated size ${data.length} != declared ${header.size}`);
+    throw framingError(
+      `inflated size ${data.length} != declared ${header.size}`,
+    );
   }
   return { type: header.type, data };
 }
@@ -286,7 +308,8 @@ export async function readOneObjectViaRange(
   oid: string,
 ): Promise<PackReadResult> {
   const idxRes = await fetcher(`.git/objects/pack/${packName}.idx`);
-  if (!idxRes.bytes) throw framingError(`pack index not found: ${packName}.idx`);
+  if (!idxRes.bytes)
+    throw framingError(`pack index not found: ${packName}.idx`);
 
   const entries = parsePackIndex(idxRes.bytes);
   const target = entries.find((e) => e.oid === oid);
@@ -303,23 +326,31 @@ export async function readOneObjectViaRange(
   const start = target.offset;
   const end = isLast ? start + LAST_OBJECT_WINDOW : next - 1;
 
-  const packRes = await fetcher(`.git/objects/pack/${packName}.pack`, [start, end]);
-  if (!packRes.bytes) throw framingError(`pack body not found: ${packName}.pack`);
+  const packRes = await fetcher(`.git/objects/pack/${packName}.pack`, [
+    start,
+    end,
+  ]);
+  if (!packRes.bytes)
+    throw framingError(`pack body not found: ${packName}.pack`);
 
   let window = packRes.bytes;
   if (isLast) {
-    if (window.length < PACK_TRAILER) throw framingError("pack window shorter than trailer");
+    if (window.length < PACK_TRAILER)
+      throw framingError("pack window shorter than trailer");
     window = window.subarray(0, window.length - PACK_TRAILER);
   }
 
   const header = parseObjectHeader(window);
-  if (header.type === 6 || header.type === 7) throw deltaUnsupported(header.type);
+  if (header.type === 6 || header.type === 7)
+    throw deltaUnsupported(header.type);
   const typeName = TYPE_NAMES[header.type];
   if (!typeName) throw framingError(`unknown pack object type ${header.type}`);
 
   const content = await inflate(window.subarray(header.headerLen));
   if (content.length !== header.size) {
-    throw framingError(`inflated size ${content.length} != declared ${header.size}`);
+    throw framingError(
+      `inflated size ${content.length} != declared ${header.size}`,
+    );
   }
 
   const verified = (await gitObjectSha1(typeName, content)) === oid;

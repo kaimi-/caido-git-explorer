@@ -77,6 +77,14 @@ export function registerIntegrations(sdk: FrontendSDK): void {
     },
   });
 
-  sdk.menu.registerItem({ type: "Request", commandId: OPEN_COMMAND, leadingIcon: "fas fa-code-branch" });
-  sdk.menu.registerItem({ type: "RequestRow", commandId: OPEN_COMMAND, leadingIcon: "fas fa-code-branch" });
+  sdk.menu.registerItem({
+    type: "Request",
+    commandId: OPEN_COMMAND,
+    leadingIcon: "fas fa-code-branch",
+  });
+  sdk.menu.registerItem({
+    type: "RequestRow",
+    commandId: OPEN_COMMAND,
+    leadingIcon: "fas fa-code-branch",
+  });
 }

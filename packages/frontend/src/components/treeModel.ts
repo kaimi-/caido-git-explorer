@@ -18,7 +18,10 @@ function depthOf(path: string): number {
 }
 
 /** Direct children of `parentPath`, directories first then case-insensitive by name. */
-export function directChildren(tree: Map<string, TreeNode>, parentPath: string): TreeNode[] {
+export function directChildren(
+  tree: Map<string, TreeNode>,
+  parentPath: string,
+): TreeNode[] {
   const out: TreeNode[] = [];
   for (const node of tree.values()) {
     if (parentOf(node.path) === parentPath) out.push(node);
@@ -82,20 +85,46 @@ export function flatten(
 }
 
 const EXT_ICON: Record<string, string> = {
-  ts: "fab fa-js", tsx: "fab fa-js", js: "fab fa-js", jsx: "fab fa-js", mjs: "fab fa-js",
-  json: "fas fa-code", html: "fas fa-code", xml: "fas fa-code", yml: "fas fa-code", yaml: "fas fa-code",
-  css: "fas fa-palette", scss: "fas fa-palette",
-  md: "fas fa-file-lines", txt: "fas fa-file-lines", rst: "fas fa-file-lines",
-  py: "fab fa-python", rb: "fas fa-gem", go: "fas fa-code", rs: "fas fa-gear",
-  sh: "fas fa-terminal", bash: "fas fa-terminal",
-  png: "fas fa-image", jpg: "fas fa-image", jpeg: "fas fa-image", gif: "fas fa-image",
-  svg: "fas fa-image", ico: "fas fa-image", webp: "fas fa-image",
-  zip: "fas fa-file-zipper", gz: "fas fa-file-zipper", tar: "fas fa-file-zipper",
-  pdf: "fas fa-file-pdf", lock: "fas fa-lock",
+  ts: "fab fa-js",
+  tsx: "fab fa-js",
+  js: "fab fa-js",
+  jsx: "fab fa-js",
+  mjs: "fab fa-js",
+  json: "fas fa-code",
+  html: "fas fa-code",
+  xml: "fas fa-code",
+  yml: "fas fa-code",
+  yaml: "fas fa-code",
+  css: "fas fa-palette",
+  scss: "fas fa-palette",
+  md: "fas fa-file-lines",
+  txt: "fas fa-file-lines",
+  rst: "fas fa-file-lines",
+  py: "fab fa-python",
+  rb: "fas fa-gem",
+  go: "fas fa-code",
+  rs: "fas fa-gear",
+  sh: "fas fa-terminal",
+  bash: "fas fa-terminal",
+  png: "fas fa-image",
+  jpg: "fas fa-image",
+  jpeg: "fas fa-image",
+  gif: "fas fa-image",
+  svg: "fas fa-image",
+  ico: "fas fa-image",
+  webp: "fas fa-image",
+  zip: "fas fa-file-zipper",
+  gz: "fas fa-file-zipper",
+  tar: "fas fa-file-zipper",
+  pdf: "fas fa-file-pdf",
+  lock: "fas fa-lock",
 };
 
 /** A Font Awesome icon class for a tree node (cosmetic; validated live). */
-export function fileIcon(node: { name: string; type: "blob" | "tree" | "commit" }): string {
+export function fileIcon(node: {
+  name: string;
+  type: "blob" | "tree" | "commit";
+}): string {
   if (node.type === "tree") return "fas fa-folder";
   if (node.type === "commit") return "fas fa-code-commit";
   const dot = node.name.lastIndexOf(".");

@@ -17,9 +17,9 @@ import {
 import { bootstrapRefs, synthesizeReaddir } from "./discovery";
 import type { GitFetcher } from "./fetcher";
 import { parseGitIndex } from "./gitIndex";
-import { parseReflog, type ReflogEntry } from "./reflog";
 import { createHttpFs } from "./httpFs";
 import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
+import { parseReflog, type ReflogEntry } from "./reflog";
 
 export type ObjectFormat = "sha1" | "sha256" | "unknown";
 
@@ -52,7 +52,11 @@ export type TreeEntry = {
   type: "blob" | "tree" | "commit";
 };
 
-export type RefList = { branches: string[]; tags: string[]; head: string | null };
+export type RefList = {
+  branches: string[];
+  tags: string[];
+  head: string | null;
+};
 
 export type IndexEntry = { path: string; oid: string; mode: string };
 
@@ -66,9 +70,15 @@ export type Engine = {
   /** Walk commit history from `ref`, newest first, stopping after `depth`. */
   log(ref: string, depth: number): Promise<CommitInfo[]>;
   /** Commits (newest first, up to `depth`) in which `filepath` changed. */
-  fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
+  fileHistory(
+    ref: string,
+    filepath: string,
+    depth: number,
+  ): Promise<CommitInfo[]>;
   /** Read a raw `.git`-relative metadata file (e.g. `.git/config`). */
-  readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
+  readGitFile(
+    path: string,
+  ): Promise<{ bytes: Uint8Array | null; status: number }>;
   /** Parse a reflog file (e.g. `logs/HEAD`); empty when absent. */
   readReflog(logPath: string): Promise<ReflogEntry[]>;
   /** Read the staged files from `.git/index` (path + blob oid). Used to
@@ -81,7 +91,10 @@ export type Engine = {
 // The exact `fs` client type isomorphic-git expects, derived from its own API.
 type IsoFs = Parameters<typeof resolveRef>[0]["fs"];
 
-export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): Engine {
+export function createEngine(
+  fetcher: GitFetcher,
+  cfg: ObjectSourceCfg = {},
+): Engine {
   // The object source mounts onto the virtual FS so isomorphic-git reads packed
   // objects as synthetic loose objects (ranged reads, never a whole-pack GET).
   const httpFs = createHttpFs(fetcher, {
@@ -136,29 +149,37 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
       const branches = new Set<string>();
       const tags = new Set<string>();
       try {
-        const info = (await createHttpFs(fetcher).promises.readFile(".git/info/refs", {
-          encoding: "utf8",
-        })) as string;
+        const info = (await createHttpFs(fetcher).promises.readFile(
+          ".git/info/refs",
+          {
+            encoding: "utf8",
+          },
+        )) as string;
         for (const line of info.split("\n")) {
           const tab = line.indexOf("\t");
           if (tab < 0) continue;
           const ref = line.slice(tab + 1).trim();
           if (ref.endsWith("^{}")) continue; // peeled tag target
-          if (ref.startsWith("refs/heads/")) branches.add(ref.slice("refs/heads/".length));
-          else if (ref.startsWith("refs/tags/")) tags.add(ref.slice("refs/tags/".length));
+          if (ref.startsWith("refs/heads/"))
+            branches.add(ref.slice("refs/heads/".length));
+          else if (ref.startsWith("refs/tags/"))
+            tags.add(ref.slice("refs/tags/".length));
         }
       } catch {
         /* no info/refs — rely on HEAD */
       }
-      if (head?.startsWith("refs/heads/")) branches.add(head.slice("refs/heads/".length));
+      if (head?.startsWith("refs/heads/"))
+        branches.add(head.slice("refs/heads/".length));
 
       // Fallback: no info/refs (or it listed nothing) → probe known ref paths
       // (git-dumper's list) so a repo without a listing is still browseable.
       if (branches.size === 0 && tags.size === 0) {
         try {
           for (const r of await bootstrapRefs(fetcher)) {
-            if (r.name.startsWith("refs/heads/")) branches.add(r.name.slice("refs/heads/".length));
-            else if (r.name.startsWith("refs/tags/")) tags.add(r.name.slice("refs/tags/".length));
+            if (r.name.startsWith("refs/heads/"))
+              branches.add(r.name.slice("refs/heads/".length));
+            else if (r.name.startsWith("refs/tags/"))
+              tags.add(r.name.slice("refs/tags/".length));
           }
         } catch {
           /* probing is best-effort */
@@ -208,7 +229,15 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
       // isomorphic-git returns only commits where `filepath` changed. It reads
       // commit objects and the trees along that one path (never blobs, never a
       // recursive tree walk) — bounded by `depth`.
-      const entries = await log({ fs, gitdir, ref, filepath, depth, force: true, cache });
+      const entries = await log({
+        fs,
+        gitdir,
+        ref,
+        filepath,
+        depth,
+        force: true,
+        cache,
+      });
       return entries.map(({ oid, commit }) => ({
         oid,
         tree: commit.tree,
@@ -246,7 +275,7 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
         mode: e.mode,
         path: e.path,
         oid: e.oid,
-        type: e.type as "blob" | "tree" | "commit",
+        type: e.type,
       }));
     },
 

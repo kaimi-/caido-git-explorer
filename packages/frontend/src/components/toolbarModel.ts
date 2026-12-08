@@ -50,7 +50,10 @@ export function connectDisabled(
   return !isHttpUrl(url.trim());
 }
 
-export type Chip = { label: string; severity: "secondary" | "info" | "success" | "danger" };
+export type Chip = {
+  label: string;
+  severity: "secondary" | "info" | "success" | "danger";
+};
 
 /** Map a connection state to a status chip (label + PrimeVue severity). */
 export function statusChip(connection: ConnectionState): Chip {
@@ -60,7 +63,10 @@ export function statusChip(connection: ConnectionState): Chip {
     case "connected":
       return { label: "Connected", severity: "success" };
     case "error":
-      return { label: `Error: ${connection.message ?? "unknown"}`, severity: "danger" };
+      return {
+        label: `Error: ${connection.message ?? "unknown"}`,
+        severity: "danger",
+      };
     default:
       return { label: "Disconnected", severity: "secondary" };
   }
@@ -71,6 +77,8 @@ export function headSummary(
   repo: Pick<RepoState, "headRef" | "headOid"> | null,
 ): { ref: string; shortOid: string } | null {
   if (!repo) return null;
-  const ref = repo.headRef ? repo.headRef.replace(/^refs\/(heads|tags)\//, "") : "(detached)";
+  const ref = repo.headRef
+    ? repo.headRef.replace(/^refs\/(heads|tags)\//, "")
+    : "(detached)";
   return { ref, shortOid: shortOid(repo.headOid) };
 }

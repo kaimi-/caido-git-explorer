@@ -54,7 +54,9 @@ export async function inflateCapped(
     }
   } catch (e) {
     if (e instanceof ResourceLimitError) throw e;
-    throw new DecodeError(e instanceof Error ? e.message : "invalid compressed data");
+    throw new DecodeError(
+      e instanceof Error ? e.message : "invalid compressed data",
+    );
   }
 
   const out = new Uint8Array(total);
@@ -113,7 +115,9 @@ export function hexRows(bytes: Uint8Array, perRow = 16): HexRow[] {
   const rows: HexRow[] = [];
   for (let i = 0; i < bytes.length; i += perRow) {
     const slice = bytes.subarray(i, i + perRow);
-    const hex = Array.from(slice, (b) => b.toString(16).padStart(2, "0")).join(" ");
+    const hex = Array.from(slice, (b) => b.toString(16).padStart(2, "0")).join(
+      " ",
+    );
     const ascii = Array.from(slice, (b) =>
       b >= 0x20 && b <= 0x7e ? String.fromCharCode(b) : ".",
     ).join("");

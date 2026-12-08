@@ -3,11 +3,11 @@ import Button from "primevue/button";
 import Dialog from "primevue/dialog";
 import { computed, ref, watch } from "vue";
 
-import type { CommitInfo } from "@/git/engine";
-import type { RepoStore } from "@/state/repo";
-
 import DiffView from "./DiffView.vue";
 import { shortOid } from "./toolbarModel";
+
+import type { CommitInfo } from "@/git/engine";
+import type { RepoStore } from "@/state/repo";
 
 /**
  * File revision history: lists the commits that touched the open file (lazy,
@@ -76,29 +76,48 @@ function close(): void {
   >
     <div class="flex gap-3 h-full min-h-0 text-xs">
       <!-- Revision list -->
-      <div class="flex flex-col min-h-0" style="width: 20rem; border-right: 1px solid rgba(128,128,128,0.2)">
+      <div
+        class="flex flex-col min-h-0"
+        style="width: 20rem; border-right: 1px solid rgba(128, 128, 128, 0.2)"
+      >
         <div class="flex items-center gap-2 pb-2">
           <span style="opacity: 0.7">Pick two revisions to diff</span>
           <span class="flex-1" />
-          <Button label="Diff" size="small" :disabled="picked.length !== 2" @click="runDiff" />
+          <Button
+            label="Diff"
+            size="small"
+            :disabled="picked.length !== 2"
+            @click="runDiff"
+          />
         </div>
         <div v-if="commits.length === 0" class="py-2" style="opacity: 0.6">
           No revision history available for this file.
         </div>
-        <ul class="overflow-auto min-h-0 flex-1 m-0 p-0" style="list-style: none">
+        <ul
+          class="overflow-auto min-h-0 flex-1 m-0 p-0"
+          style="list-style: none"
+        >
           <li
             v-for="c in commits"
             :key="c.oid"
             class="px-2 py-1 cursor-pointer rounded"
-            :style="picked.includes(c.oid) ? 'background: rgba(99,102,241,0.2)' : ''"
+            :style="
+              picked.includes(c.oid) ? 'background: rgba(99,102,241,0.2)' : ''
+            "
             @click="toggle(c.oid)"
           >
             <div class="flex items-center gap-2">
-              <input type="checkbox" :checked="picked.includes(c.oid)" @click.stop="toggle(c.oid)" />
+              <input
+                type="checkbox"
+                :checked="picked.includes(c.oid)"
+                @click.stop="toggle(c.oid)"
+              />
               <code style="opacity: 0.7">{{ shortOid(c.oid) }}</code>
               <span style="opacity: 0.6">{{ when(c) }}</span>
             </div>
-            <div class="truncate" style="opacity: 0.85">{{ c.message.split("\n")[0] }}</div>
+            <div class="truncate" style="opacity: 0.85">
+              {{ c.message.split("\n")[0] }}
+            </div>
           </li>
         </ul>
       </div>

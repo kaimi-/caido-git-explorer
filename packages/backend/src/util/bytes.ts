@@ -4,7 +4,8 @@
  * self-contained pure-JS implementation — no globals, no imports. Bytes cross
  * the JSON RPC boundary as base64 strings; this is the backend half.
  */
-const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+const ALPHABET =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 const DECODE = (() => {
   const table = new Int16Array(128).fill(-1);

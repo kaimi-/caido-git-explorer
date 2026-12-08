@@ -3,9 +3,6 @@ import Button from "primevue/button";
 import Tag from "primevue/tag";
 import { computed, ref, watch } from "vue";
 
-import { decodeText, isBinary } from "@/git/bytes";
-import type { RepoStore } from "@/state/repo";
-
 import FileHistoryDialog from "./FileHistoryDialog.vue";
 import HexView from "./HexView.vue";
 // NOTE: imported statically on purpose. The Caido packager (caido-dev) ships a
@@ -14,7 +11,16 @@ import HexView from "./HexView.vue";
 // CodeMirror therefore stays in the entry bundle.
 import SourceView from "./SourceView.vue";
 import { shortOid } from "./toolbarModel";
-import { availableViews, downloadName, languageFor, prettyJson, type ViewMode } from "./viewerModel";
+import {
+  availableViews,
+  downloadName,
+  languageFor,
+  prettyJson,
+  type ViewMode,
+} from "./viewerModel";
+
+import { decodeText, isBinary } from "@/git/bytes";
+import type { RepoStore } from "@/state/repo";
 
 /**
  * File viewer. Shows the open blob's path, object id, size, source and status,
@@ -49,7 +55,9 @@ watch(
 const json = computed(() => prettyJson(text.value));
 const historyOpen = ref(false);
 const oidShort = computed(() => shortOid(file.value?.oid ?? null));
-const sourceLabel = computed(() => (file.value?.source === "index" ? "from index" : "from commit"));
+const sourceLabel = computed(() =>
+  file.value?.source === "index" ? "from index" : "from commit",
+);
 const language = computed(() => languageFor(file.value?.path ?? ""));
 
 async function copy(): Promise<void> {
@@ -68,7 +76,7 @@ function download(): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = downloadName(file.value!.path);
+  a.download = downloadName(file.value.path);
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -95,7 +103,11 @@ const viewLabel: Record<ViewMode, string> = {
         <span style="opacity: 0.7">{{ file.size }} bytes</span>
         <span style="opacity: 0.6">{{ sourceLabel }}</span>
         <Tag v-if="binary" value="binary" severity="secondary" />
-        <Tag v-if="file.status === 'unavailable'" value="unavailable" severity="danger" />
+        <Tag
+          v-if="file.status === 'unavailable'"
+          value="unavailable"
+          severity="danger"
+        />
       </div>
 
       <div
@@ -151,7 +163,11 @@ const viewLabel: Record<ViewMode, string> = {
       </div>
 
       <div class="flex-1 min-h-0 overflow-hidden">
-        <div v-if="file.status === 'unavailable'" class="p-4 text-sm" style="color: #d9534f">
+        <div
+          v-if="file.status === 'unavailable'"
+          class="p-4 text-sm"
+          style="color: #d9534f"
+        >
           Object could not be retrieved.
           <span v-if="file.error" style="opacity: 0.8">({{ file.error }})</span>
         </div>
@@ -166,12 +182,12 @@ const viewLabel: Record<ViewMode, string> = {
           v-else-if="mode === 'json'"
           class="font-mono text-xs overflow-auto h-full p-3"
           :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
-        >{{ json.text }}</pre>
+          >{{ json.text }}</pre>
         <pre
           v-else
           class="font-mono text-xs overflow-auto h-full p-3"
           :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
-        >{{ text }}</pre>
+          >{{ text }}</pre>
       </div>
     </template>
 
@@ -183,6 +199,10 @@ const viewLabel: Record<ViewMode, string> = {
       Select a file to view its contents.
     </div>
 
-    <FileHistoryDialog v-model:visible="historyOpen" :store="store" :path="file?.path ?? null" />
+    <FileHistoryDialog
+      v-model:visible="historyOpen"
+      :store="store"
+      :path="file?.path ?? null"
+    />
   </div>
 </template>

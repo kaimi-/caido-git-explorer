@@ -28,18 +28,18 @@ import type { GitFetcher } from "./fetcher";
 import type { PromiseFs } from "./httpFs";
 import { MAX_OBJECT_BYTES } from "./limits";
 import {
+  type ParsedIdx,
   parseIdx,
   readPackedRaw,
   readPackedRawAt,
-  type ParsedIdx,
 } from "./packReader";
 import {
-  resolveVerified,
   type GitTypeName,
   type ObjectSources,
   type PackSource,
   type ResolvedObject,
   type ResolveResult,
+  resolveVerified,
 } from "./packResolve";
 
 export type ObjectSourceCfg = {
@@ -48,7 +48,10 @@ export type ObjectSourceCfg = {
   maxPackBytes?: number;
   maxObjectBytes?: number;
   /** Asked before a whole-pack fallback download is accepted. */
-  confirmWholePack?: (packName: string, size: number) => Promise<boolean> | boolean;
+  confirmWholePack?: (
+    packName: string,
+    size: number,
+  ) => Promise<boolean> | boolean;
 };
 
 export type ObjectSource = {
@@ -76,7 +79,12 @@ type PackState = {
 const DEFAULT_MAX_PACK_BYTES = 100 * 1024 * 1024;
 const RANGE_UNSUPPORTED = "RANGE_UNSUPPORTED";
 
-const TYPE_NUM: Record<GitTypeName, number> = { commit: 1, tree: 2, blob: 3, tag: 4 };
+const TYPE_NUM: Record<GitTypeName, number> = {
+  commit: 1,
+  tree: 2,
+  blob: 3,
+  tag: 4,
+};
 const TYPE_NAME_BY_NUM: Record<number, GitTypeName> = {
   1: "commit",
   2: "tree",
@@ -109,13 +117,18 @@ function unwrapLoose(inflated: Uint8Array): ResolvedObject | null {
   const sp = inflated.indexOf(0x20);
   const nul = inflated.indexOf(0x00, sp + 1);
   if (sp < 0 || nul < 0) return null;
-  const type = new TextDecoder().decode(inflated.subarray(0, sp)) as GitTypeName;
+  const type = new TextDecoder().decode(
+    inflated.subarray(0, sp),
+  ) as GitTypeName;
   if (!(type in TYPE_NUM)) return null;
   return { type, data: inflated.subarray(nul + 1) };
 }
 
 /** Build the synthetic loose (deflated) bytes for a resolved object. */
-async function synthLoose(type: GitTypeName, data: Uint8Array): Promise<Uint8Array> {
+async function synthLoose(
+  type: GitTypeName,
+  data: Uint8Array,
+): Promise<Uint8Array> {
   const header = new TextEncoder().encode(`${type} ${data.length}\0`);
   const full = new Uint8Array(header.length + data.length);
   full.set(header, 0);
@@ -160,7 +173,8 @@ export function createObjectSource(
 
   function ensurePacks(): Promise<void> {
     if (packs) return Promise.resolve();
-    if (!loadPromise) loadPromise = loadPacks().finally(() => (loadPromise = null));
+    if (!loadPromise)
+      loadPromise = loadPacks().finally(() => (loadPromise = null));
     return loadPromise;
   }
 
@@ -168,15 +182,27 @@ export function createObjectSource(
    * a server that ignored Range (full 200) and flags a whole-pack fallback. */
   function packFetcher(entry: PackState): GitFetcher {
     return async (path, range) => {
-      if (entry.whole && range && normalize(path).endsWith(`${entry.name}.pack`)) {
+      if (
+        entry.whole &&
+        range &&
+        normalize(path).endsWith(`${entry.name}.pack`)
+      ) {
         const slice = entry.whole.subarray(range[0], range[1] + 1);
-        return { bytes: slice, status: 206, byteLength: slice.length, cacheHit: true, fromRange: true };
+        return {
+          bytes: slice,
+          status: 206,
+          byteLength: slice.length,
+          cacheHit: true,
+          fromRange: true,
+        };
       }
       const r = await fetcher(path, range);
       if (range && r.bytes && !r.fromRange && r.status === 200) {
         entry.wholeBytes = r.bytes; // the full body the server sent anyway
         entry.needsWholePack = true;
-        const e = new Error(`server ignored Range for ${entry.name}`) as Error & { code: string };
+        const e = new Error(
+          `server ignored Range for ${entry.name}`,
+        ) as Error & { code: string };
         e.code = RANGE_UNSUPPORTED;
         throw e;
       }
@@ -189,8 +215,10 @@ export function createObjectSource(
       const pf = packFetcher(entry);
       return {
         name: entry.name,
-        readRaw: (oid) => readPackedRaw(pf, entry.name, entry.idx, oid, { maxObjectBytes }),
-        readRawAt: (off) => readPackedRawAt(pf, entry.name, entry.idx, off, { maxObjectBytes }),
+        readRaw: (oid) =>
+          readPackedRaw(pf, entry.name, entry.idx, oid, { maxObjectBytes }),
+        readRawAt: (off) =>
+          readPackedRawAt(pf, entry.name, entry.idx, off, { maxObjectBytes }),
       };
     };
     return {
@@ -230,7 +258,9 @@ export function createObjectSource(
     await ensurePacks();
     let result = await resolveVerified(buildSources(), oid);
     if ("unavailable" in result) {
-      const pending = [...packs!.values()].filter((p) => p.needsWholePack && !p.whole);
+      const pending = [...packs!.values()].filter(
+        (p) => p.needsWholePack && !p.whole,
+      );
       if (pending.length) {
         let entered = false;
         for (const p of pending) entered = (await enterWholePack(p)) || entered;
@@ -257,7 +287,9 @@ export function createObjectSource(
     const orig = fs.promises.readFile.bind(fs.promises);
     fs.promises.readFile = async (path, opts) => {
       const key = normalize(typeof path === "string" ? path : String(path));
-      const m = /^(?:\.git\/)?objects\/([0-9a-f]{2})\/([0-9a-f]{38})$/.exec(key);
+      const m = /^(?:\.git\/)?objects\/([0-9a-f]{2})\/([0-9a-f]{38})$/.exec(
+        key,
+      );
       if (!m) return orig(path, opts);
       try {
         return await orig(path, opts); // loose hit
@@ -267,7 +299,9 @@ export function createObjectSource(
       const oid = m[1]! + m[2]!;
       const resolved = await readPacked(oid);
       if ("unavailable" in resolved) {
-        const err = new Error(`ENOENT: packed object unavailable: ${oid}`) as Error & {
+        const err = new Error(
+          `ENOENT: packed object unavailable: ${oid}`,
+        ) as Error & {
           code: string;
         };
         err.code = "ENOENT";
@@ -283,7 +317,11 @@ export function createObjectSource(
     // may still synthesize the real listing at the httpFs layer for other uses.
     const origReaddir = fs.promises.readdir.bind(fs.promises);
     fs.promises.readdir = async (path: string) => {
-      if (normalize(typeof path === "string" ? path : String(path)).endsWith("objects/pack")) {
+      if (
+        normalize(typeof path === "string" ? path : String(path)).endsWith(
+          "objects/pack",
+        )
+      ) {
         return [];
       }
       return origReaddir(path);

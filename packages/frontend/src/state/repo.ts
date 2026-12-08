@@ -9,28 +9,36 @@
  * No action performs a speculative fetch. A failing object marks its node
  * `unavailable` and never throws, so a partial repository stays browsable.
  */
+import type { AuthTemplate, Config, FetchLog } from "shared";
 import { reactive, ref } from "vue";
 
-import type { AuthTemplate, Config, FetchLog } from "shared";
-
-import { decodeText, isBinary } from "@/git/bytes";
-import { computeDiff, type DiffResult } from "@/git/diffModel";
-import type { CommitInfo, ConnectInfo, ObjectFormat, TreeEntry } from "@/git/engine";
-import { collectRecovered, type RecoveredOid, type ReflogEntry } from "@/git/reflog";
-import { createZip, type ZipEntry } from "@/git/zip";
-
+import {
+  type CollectResult,
+  collectTreeFiles,
+  sanitizeZipPath,
+} from "@/components/exportModel";
 import {
   type ConfigSection,
   METADATA_FILES,
   parseGitConfig,
 } from "@/components/metadataModel";
+import { decodeText, isBinary } from "@/git/bytes";
+import { computeDiff, type DiffResult } from "@/git/diffModel";
+import type {
+  CommitInfo,
+  ConnectInfo,
+  ObjectFormat,
+  TreeEntry,
+} from "@/git/engine";
 import {
-  collectTreeFiles,
-  sanitizeZipPath,
-  type CollectResult,
-} from "@/components/exportModel";
+  collectRecovered,
+  type RecoveredOid,
+  type ReflogEntry,
+} from "@/git/reflog";
+import { createZip, type ZipEntry } from "@/git/zip";
 
-export type Availability = "available" | "unavailable" | "cached" | "not-retrieved";
+export type Availability =
+  "available" | "unavailable" | "cached" | "not-retrieved";
 export type NodeSource = "commit" | "index";
 
 /** A reflog entry tagged with the log file it came from. */
@@ -78,7 +86,11 @@ export type RepoState = {
   objectFormat: ObjectFormat;
 };
 
-export type RefsState = { branches: string[]; tags: string[]; head: string | null };
+export type RefsState = {
+  branches: string[];
+  tags: string[];
+  head: string | null;
+};
 
 /** A request-log row: the raw fetch event plus the user action it belonged to. */
 export type LogRow = FetchLog & {
@@ -87,7 +99,11 @@ export type LogRow = FetchLog & {
   logicalPath?: string;
 };
 
-type ActionContext = { oid: string; objectType: "blob" | "tree" | "commit"; logicalPath: string };
+type ActionContext = {
+  oid: string;
+  objectType: "blob" | "tree" | "commit";
+  logicalPath: string;
+};
 
 const MAX_LOG_ROWS = 1000;
 /** Default cap on total uncompressed bytes in a single export (spec §9). */
@@ -112,9 +128,15 @@ export type StoreEngine = {
   readCommit(oid: string): Promise<{ tree: string }>;
   readTag(oid: string): Promise<{ object: string; type: string }>;
   log(ref: string, depth: number): Promise<CommitInfo[]>;
-  fileHistory(ref: string, filepath: string, depth: number): Promise<CommitInfo[]>;
+  fileHistory(
+    ref: string,
+    filepath: string,
+    depth: number,
+  ): Promise<CommitInfo[]>;
   readReflog(logPath: string): Promise<ReflogEntry[]>;
-  readGitFile(path: string): Promise<{ bytes: Uint8Array | null; status: number }>;
+  readGitFile(
+    path: string,
+  ): Promise<{ bytes: Uint8Array | null; status: number }>;
   readIndexEntries(): Promise<{ path: string; oid: string; mode: string }[]>;
   readTree(oid: string): Promise<TreeEntry[]>;
   readBlob(oid: string, filepath?: string): Promise<Uint8Array>;
@@ -122,14 +144,21 @@ export type StoreEngine = {
 
 /** Connects a repo (obtaining its repoId + engine) and clears its cache. */
 export type RepoBackend = {
-  connect(baseUrl: string, auth?: AuthTemplate): Promise<{ repoId: string; engine: StoreEngine }>;
+  connect(
+    baseUrl: string,
+    auth?: AuthTemplate,
+  ): Promise<{ repoId: string; engine: StoreEngine }>;
   clearCache(repoId: string): Promise<void>;
 };
 
 const joinPath = (parent: string, name: string): string =>
   parent ? `${parent}/${name}` : name;
 
-function makeNode(parent: string, entry: TreeEntry, source: NodeSource): TreeNode {
+function makeNode(
+  parent: string,
+  entry: TreeEntry,
+  source: NodeSource,
+): TreeNode {
   return {
     name: entry.path,
     path: joinPath(parent, entry.path),
@@ -187,13 +216,20 @@ export function createRepoStore(backend: RepoBackend) {
   /** Append a backend `fetch:log` event to the request log (with any context). */
   function logFetch(entry: FetchLog): void {
     const row: LogRow = { ...entry, ...(activeContext ?? {}) };
-    const next = requestLog.value.length >= MAX_LOG_ROWS ? requestLog.value.slice(1) : requestLog.value.slice();
+    const next =
+      requestLog.value.length >= MAX_LOG_ROWS
+        ? requestLog.value.slice(1)
+        : requestLog.value.slice();
     next.push(row);
     requestLog.value = next;
   }
 
   /** Resolve a ref to its root tree and populate the top-level nodes only. */
-  async function loadRoot(e: StoreEngine, info: ConnectInfo, ref: string): Promise<void> {
+  async function loadRoot(
+    e: StoreEngine,
+    info: ConnectInfo,
+    ref: string,
+  ): Promise<void> {
     tree.clear();
     reconstructedFromIndex.value = false;
     try {
@@ -276,7 +312,8 @@ export function createRepoStore(backend: RepoBackend) {
       repoId = connected.repoId;
       const info = await engine.connect();
       refs.value = await engine.listRefs();
-      const ref = info.headRef ?? refs.value.head ?? refs.value.branches[0] ?? "HEAD";
+      const ref =
+        info.headRef ?? refs.value.head ?? refs.value.branches[0] ?? "HEAD";
       currentRef.value = ref;
       repo.value = {
         repoId,
@@ -297,7 +334,10 @@ export function createRepoStore(backend: RepoBackend) {
       await loadRoot(engine, info, ref);
       connection.value = { status: "connected" };
     } catch (e) {
-      connection.value = { status: "error", message: e instanceof Error ? e.message : String(e) };
+      connection.value = {
+        status: "error",
+        message: e instanceof Error ? e.message : String(e),
+      };
     }
   }
 
@@ -330,7 +370,11 @@ export function createRepoStore(backend: RepoBackend) {
   async function expandDir(path: string): Promise<void> {
     const node = tree.get(path);
     if (!engine || !node || node.type !== "tree" || node.childrenLoaded) return;
-    activeContext = { oid: node.oid, objectType: "tree", logicalPath: node.path };
+    activeContext = {
+      oid: node.oid,
+      objectType: "tree",
+      logicalPath: node.path,
+    };
     try {
       const entries = await engine.readTree(node.oid);
       for (const entry of entries) {
@@ -347,7 +391,11 @@ export function createRepoStore(backend: RepoBackend) {
   async function openPath(path: string): Promise<void> {
     const node = tree.get(path);
     if (!engine || !node) return;
-    activeContext = { oid: node.oid, objectType: node.type, logicalPath: node.path };
+    activeContext = {
+      oid: node.oid,
+      objectType: node.type,
+      logicalPath: node.path,
+    };
     try {
       const bytes = await engine.readBlob(node.oid);
       node.availability = "available";
@@ -415,7 +463,10 @@ export function createRepoStore(backend: RepoBackend) {
         tree.set(node.path, node);
       }
     } catch (e) {
-      connection.value = { status: "error", message: e instanceof Error ? e.message : String(e) };
+      connection.value = {
+        status: "error",
+        message: e instanceof Error ? e.message : String(e),
+      };
     }
   }
 
@@ -461,11 +512,15 @@ export function createRepoStore(backend: RepoBackend) {
     activeContext = null;
     reflogLoading.value = true;
     try {
-      const paths = ["logs/HEAD", ...refs.value.branches.map((b) => `logs/refs/heads/${b}`)];
+      const paths = [
+        "logs/HEAD",
+        ...refs.value.branches.map((b) => `logs/refs/heads/${b}`),
+      ];
       const all: ReflogRow[] = [];
       for (const p of paths) {
         try {
-          for (const entry of await e.readReflog(p)) all.push({ ...entry, source: p });
+          for (const entry of await e.readReflog(p))
+            all.push({ ...entry, source: p });
         } catch {
           /* a missing/unreadable log is skipped — partial repos stay useful */
         }
@@ -499,7 +554,11 @@ export function createRepoStore(backend: RepoBackend) {
     fileHistoryPath.value = path;
     diff.value = null;
     try {
-      fileHistory.value = await engine.fileHistory(currentRef.value, path, FILE_HISTORY_DEPTH);
+      fileHistory.value = await engine.fileHistory(
+        currentRef.value,
+        path,
+        FILE_HISTORY_DEPTH,
+      );
     } catch {
       fileHistory.value = [];
     }
@@ -512,7 +571,11 @@ export function createRepoStore(backend: RepoBackend) {
   }
 
   /** Diff a path between two commits, fetching exactly those two blobs. */
-  async function showDiff(path: string, oidA: string, oidB: string): Promise<void> {
+  async function showDiff(
+    path: string,
+    oidA: string,
+    oidB: string,
+  ): Promise<void> {
     if (!engine) return;
     diff.value = { path, oidA, oidB, result: null, error: null };
     try {
@@ -549,12 +612,19 @@ export function createRepoStore(backend: RepoBackend) {
         METADATA_FILES.map(async (def): Promise<MetadataEntry> => {
           const r = await e.readGitFile(def.path);
           if (!r.bytes) {
-            return { path: def.path, label: def.label, status: "unavailable", binary: false };
+            return {
+              path: def.path,
+              label: def.label,
+              status: "unavailable",
+              binary: false,
+            };
           }
           const binary = def.binary ?? isBinary(r.bytes);
           const text = binary ? undefined : decodeText(r.bytes);
           const configSections =
-            def.path === ".git/config" && text !== undefined ? parseGitConfig(text) : undefined;
+            def.path === ".git/config" && text !== undefined
+              ? parseGitConfig(text)
+              : undefined;
           return {
             path: def.path,
             label: def.label,
@@ -582,8 +652,19 @@ export function createRepoStore(backend: RepoBackend) {
   async function buildExportZip(
     files: { path: string; oid: string }[],
     opts: { maxBytes?: number } = {},
-  ): Promise<{ zip: Uint8Array; included: number; skipped: string[]; truncated: boolean }> {
-    if (!engine) return { zip: await createZip([]), included: 0, skipped: [], truncated: false };
+  ): Promise<{
+    zip: Uint8Array;
+    included: number;
+    skipped: string[];
+    truncated: boolean;
+  }> {
+    if (!engine)
+      return {
+        zip: await createZip([]),
+        included: 0,
+        skipped: [],
+        truncated: false,
+      };
     const maxBytes = opts.maxBytes ?? MAX_EXPORT_BYTES;
     const entries: ZipEntry[] = [];
     const skipped: string[] = [];

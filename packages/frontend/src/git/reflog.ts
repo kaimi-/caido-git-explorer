@@ -23,7 +23,8 @@ export type ReflogEntry = {
 };
 
 // "<40-hex old> <40-hex new> <name> <email> <unixtime> <tz>" (SHA-1 only).
-const LINE = /^([0-9a-f]{40}) ([0-9a-f]{40}) (.*) <([^>]*)> (\d+) ([+-]\d{4})$/i;
+const LINE =
+  /^([0-9a-f]{40}) ([0-9a-f]{40}) (.*) <([^>]*)> (\d+) ([+-]\d{4})$/i;
 
 /** Parse a reflog file, in file order (oldest first). Junk lines are dropped. */
 export function parseReflog(text: string): ReflogEntry[] {
@@ -57,7 +58,10 @@ export type RecoveredOid = { oid: string; live: boolean };
  * ancestry reachability is deliberately NOT computed (it would read the whole
  * commit graph); tip membership is the cheap, lazy signal.
  */
-export function collectRecovered(entries: ReflogEntry[], liveTips: Set<string>): RecoveredOid[] {
+export function collectRecovered(
+  entries: ReflogEntry[],
+  liveTips: Set<string>,
+): RecoveredOid[] {
   const seen = new Set<string>();
   const out: RecoveredOid[] = [];
   // Reflog files are oldest-first; walk reversed so newest entries come first.

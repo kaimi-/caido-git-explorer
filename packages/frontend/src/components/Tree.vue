@@ -3,10 +3,10 @@ import ContextMenu from "primevue/contextmenu";
 import InputText from "primevue/inputtext";
 import { computed, reactive, ref } from "vue";
 
-import type { RepoStore, TreeNode } from "@/state/repo";
-
-import TreeNodeRow from "./TreeNode.vue";
 import { flatten } from "./treeModel";
+import TreeNodeRow from "./TreeNode.vue";
+
+import type { RepoStore, TreeNode } from "@/state/repo";
 
 /**
  * Lazy working-tree browser. Directories expand on demand (one `store.expandDir`
@@ -54,14 +54,41 @@ const menuItems = computed(() => {
   const n = menuNode.value;
   const isFile = n?.type === "blob";
   return [
-    { label: "Open", icon: "fas fa-up-right-from-square", visible: isFile, command: () => n && store.openPath(n.path) },
-    { label: "Copy path", icon: "fas fa-copy", command: () => n && copy(n.path) },
-    { label: "Copy object ID", icon: "fas fa-fingerprint", command: () => n && copy(n.oid) },
+    {
+      label: "Open",
+      icon: "fas fa-up-right-from-square",
+      visible: isFile,
+      command: () => n && store.openPath(n.path),
+    },
+    {
+      label: "Copy path",
+      icon: "fas fa-copy",
+      command: () => n && copy(n.path),
+    },
+    {
+      label: "Copy object ID",
+      icon: "fas fa-fingerprint",
+      command: () => n && copy(n.oid),
+    },
     { separator: true },
-    { label: "Download file", icon: "fas fa-download", visible: isFile, disabled: true },
-    { label: "Export directory", icon: "fas fa-folder-tree", visible: !isFile, disabled: true },
+    {
+      label: "Download file",
+      icon: "fas fa-download",
+      visible: isFile,
+      disabled: true,
+    },
+    {
+      label: "Export directory",
+      icon: "fas fa-folder-tree",
+      visible: !isFile,
+      disabled: true,
+    },
     { label: "View raw object", icon: "fas fa-file-code", disabled: true },
-    { label: "Send object request to Replay", icon: "fas fa-paper-plane", disabled: true },
+    {
+      label: "Send object request to Replay",
+      icon: "fas fa-paper-plane",
+      disabled: true,
+    },
   ];
 });
 
@@ -98,7 +125,11 @@ function onContextMenu(payload: { node: TreeNode; event: MouseEvent }): void {
         class="text-xs px-3 py-2"
         style="opacity: 0.6"
       >
-        {{ store.connection.value.status === "connected" ? "No matching paths." : "Not connected." }}
+        {{
+          store.connection.value.status === "connected"
+            ? "No matching paths."
+            : "Not connected."
+        }}
       </p>
     </div>
 

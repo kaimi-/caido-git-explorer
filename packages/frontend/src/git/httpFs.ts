@@ -46,7 +46,10 @@ export type HttpFsOptions = {
 
 export type PromiseFs = {
   promises: {
-    readFile(path: string, opts?: { encoding?: string } | string): Promise<Uint8Array | string>;
+    readFile(
+      path: string,
+      opts?: { encoding?: string } | string,
+    ): Promise<Uint8Array | string>;
     writeFile(path: string, data: unknown): Promise<void>;
     unlink(path: string): Promise<void>;
     readdir(path: string): Promise<string[]>;

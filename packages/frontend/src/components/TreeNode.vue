@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from "vue";
 
-import type { TreeNode } from "@/state/repo";
-
 import { availabilityBadge, fileIcon } from "./treeModel";
+
+import type { TreeNode } from "@/state/repo";
 
 /**
  * One row of the repository tree: indentation by depth, an expand chevron for

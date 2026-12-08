@@ -30,7 +30,8 @@ export function parsePackedRefs(text: string): RefEntry[] {
   const out: RefEntry[] = [];
   for (const line of text.split("\n")) {
     const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("^")) continue;
+    if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith("^"))
+      continue;
     const m = /^([0-9a-f]{40,64})\s+(.+)$/.exec(trimmed);
     if (m) out.push({ oid: m[1]!, name: m[2]! });
   }
@@ -46,7 +47,10 @@ export function parseInfoPacks(text: string): string[] {
   return names;
 }
 
-async function fetchText(fetcher: GitFetcher, path: string): Promise<string | null> {
+async function fetchText(
+  fetcher: GitFetcher,
+  path: string,
+): Promise<string | null> {
   const r = await fetcher(path);
   return r.bytes ? new TextDecoder().decode(r.bytes) : null;
 }
@@ -55,7 +59,8 @@ async function fetchText(fetcher: GitFetcher, path: string): Promise<string | nu
 export async function discoverRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
   const byName = new Map<string, string>();
   const packed = await fetchText(fetcher, ".git/packed-refs");
-  if (packed) for (const r of parsePackedRefs(packed)) byName.set(r.name, r.oid);
+  if (packed)
+    for (const r of parsePackedRefs(packed)) byName.set(r.name, r.oid);
   const info = await fetchText(fetcher, ".git/info/refs");
   if (info) for (const r of parseInfoRefs(info)) byName.set(r.name, r.oid);
   return [...byName].map(([name, oid]) => ({ name, oid }));
@@ -128,13 +133,20 @@ export async function synthesizeReaddir(
   fetcher: GitFetcher,
   path: string,
 ): Promise<string[] | null> {
-  const key = path.replace(/^\.\//, "").replace(/^\.git\//, "").replace(/\/$/, "");
+  const key = path
+    .replace(/^\.\//, "")
+    .replace(/^\.git\//, "")
+    .replace(/\/$/, "");
   if (key === "objects/pack") {
     const packs = await discoverPacks(fetcher);
     return packs.flatMap((n) => [`${n}.pack`, `${n}.idx`]);
   }
   const refPrefix =
-    key === "refs/heads" ? "refs/heads/" : key === "refs/tags" ? "refs/tags/" : null;
+    key === "refs/heads"
+      ? "refs/heads/"
+      : key === "refs/tags"
+        ? "refs/tags/"
+        : null;
   if (refPrefix) {
     const refs = await discoverRefs(fetcher);
     return refs

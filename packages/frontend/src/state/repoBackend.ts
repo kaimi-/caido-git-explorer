@@ -3,11 +3,11 @@
  * backend RPC (obtaining its repoId), then builds a git engine over a fetcher
  * bound to that repoId. Keeps the store free of any direct SDK dependency.
  */
+import type { RepoBackend, StoreEngine } from "./repo";
+
 import { createRepoFetcher } from "@/git/backendFetcher";
 import { createEngine } from "@/git/engine";
 import type { FrontendSDK } from "@/types";
-
-import type { RepoBackend, StoreEngine } from "./repo";
 
 export function createRepoBackend(sdk: FrontendSDK): RepoBackend {
   return {

@@ -2,7 +2,10 @@
 import Button from "primevue/button";
 import { computed } from "vue";
 
-import { buildRawRequest, connectionInfoFor } from "@/integration/requestSource";
+import {
+  buildRawRequest,
+  connectionInfoFor,
+} from "@/integration/requestSource";
 import { useSDK } from "@/plugins/sdk";
 import type { LogRow, RepoStore } from "@/state/repo";
 
@@ -33,9 +36,12 @@ async function sendToReplay(row: LogRow): Promise<void> {
     });
     sdk.window?.showToast?.("Sent to Replay", { variant: "success" });
   } catch (e) {
-    sdk.window?.showToast?.(`Replay failed: ${e instanceof Error ? e.message : String(e)}`, {
-      variant: "error",
-    });
+    sdk.window?.showToast?.(
+      `Replay failed: ${e instanceof Error ? e.message : String(e)}`,
+      {
+        variant: "error",
+      },
+    );
   }
 }
 
@@ -79,19 +85,36 @@ function statusColor(status: number, error?: string): string {
           :style="{ opacity: row.cacheHit ? 0.6 : 0.9 }"
           :title="row.cacheHit ? 'cache hit' : 'server'"
         />
-        <span class="w-10" :style="{ color: statusColor(row.status, row.error) }">
+        <span
+          class="w-10"
+          :style="{ color: statusColor(row.status, row.error) }"
+        >
           {{ row.status || "ERR" }}
         </span>
-        <span class="w-16 text-right" style="opacity: 0.7">{{ row.byteLength }} B</span>
-        <span class="w-14 text-right" style="opacity: 0.6">{{ row.durationMs }} ms</span>
-        <span v-if="row.fromRange" class="w-12" style="opacity: 0.6">range</span>
+        <span class="w-16 text-right" style="opacity: 0.7"
+          >{{ row.byteLength }} B</span
+        >
+        <span class="w-14 text-right" style="opacity: 0.6"
+          >{{ row.durationMs }} ms</span
+        >
+        <span v-if="row.fromRange" class="w-12" style="opacity: 0.6"
+          >range</span
+        >
         <span class="truncate flex-1" :title="row.url">
-          <span v-if="row.logicalPath" class="font-medium">{{ row.logicalPath }}</span>
+          <span v-if="row.logicalPath" class="font-medium">{{
+            row.logicalPath
+          }}</span>
           <span v-else style="opacity: 0.8">{{ row.url }}</span>
-          <span v-if="row.objectType" style="opacity: 0.5"> · {{ row.objectType }}</span>
-          <span v-if="row.oid" style="opacity: 0.5"> · {{ row.oid.slice(0, 7) }}</span>
+          <span v-if="row.objectType" style="opacity: 0.5">
+            · {{ row.objectType }}</span
+          >
+          <span v-if="row.oid" style="opacity: 0.5">
+            · {{ row.oid.slice(0, 7) }}</span
+          >
         </span>
-        <span v-if="row.error" style="color: #d9534f; opacity: 0.85">{{ row.error }}</span>
+        <span v-if="row.error" style="color: #d9534f; opacity: 0.85">{{
+          row.error
+        }}</span>
         <Button
           v-if="canReplay(row)"
           icon="fas fa-paper-plane"

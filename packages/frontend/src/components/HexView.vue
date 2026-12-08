@@ -18,7 +18,11 @@ const truncated = computed(() => props.bytes.length > MAX_ROWS * 16);
 
 <template>
   <div class="font-mono text-xs overflow-auto h-full p-2 leading-5">
-    <div v-for="row in rows" :key="row.offset" class="whitespace-pre flex gap-4">
+    <div
+      v-for="row in rows"
+      :key="row.offset"
+      class="whitespace-pre flex gap-4"
+    >
       <span style="opacity: 0.5">{{ row.offset }}</span>
       <span class="flex-1">{{ row.hex }}</span>
       <span style="opacity: 0.8">{{ row.ascii }}</span>

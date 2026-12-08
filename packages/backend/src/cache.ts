@@ -15,6 +15,7 @@
  */
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "fs";
 import { join } from "path";
+
 import type { Database } from "sqlite";
 
 export type CacheCfg = {
@@ -82,7 +83,9 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
 
   async function totalBytes(): Promise<number> {
     const row = await (
-      await db.prepare(`SELECT COALESCE(SUM(size), 0) AS bytes FROM cache_objects`)
+      await db.prepare(
+        `SELECT COALESCE(SUM(size), 0) AS bytes FROM cache_objects`,
+      )
     ).get<{ bytes: number }>();
     return Number(row?.bytes ?? 0);
   }
@@ -97,7 +100,9 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
       if (!victim) break;
       removeFile(victim.file);
       await (
-        await db.prepare(`DELETE FROM cache_objects WHERE repo_id = ? AND key = ?`)
+        await db.prepare(
+          `DELETE FROM cache_objects WHERE repo_id = ? AND key = ?`,
+        )
       ).run(victim.repo_id, victim.key);
     }
   }
@@ -123,7 +128,9 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
     // it; look first and clean up. (Same key -> same hashed filename, but a
     // small->large transition changes inline/file.)
     const prev = await (
-      await db.prepare(`SELECT file FROM cache_objects WHERE repo_id = ? AND key = ?`)
+      await db.prepare(
+        `SELECT file FROM cache_objects WHERE repo_id = ? AND key = ?`,
+      )
     ).get<{ file: string | null }>(repoId, key);
     if (prev?.file && prev.file !== file) removeFile(prev.file);
 
@@ -187,11 +194,15 @@ export function createCache(db: Database, dataDir: string, cfg: CacheCfg) {
           )
         ).all<{ file: string }>(repoId)
       : await (
-          await db.prepare(`SELECT file FROM cache_objects WHERE file IS NOT NULL`)
+          await db.prepare(
+            `SELECT file FROM cache_objects WHERE file IS NOT NULL`,
+          )
         ).all<{ file: string }>();
     for (const f of files) removeFile(f.file);
     if (repoId) {
-      await (await db.prepare(`DELETE FROM cache_objects WHERE repo_id = ?`)).run(repoId);
+      await (
+        await db.prepare(`DELETE FROM cache_objects WHERE repo_id = ?`)
+      ).run(repoId);
     } else {
       await db.exec(`DELETE FROM cache_objects`);
     }

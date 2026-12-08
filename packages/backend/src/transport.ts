@@ -8,8 +8,8 @@
  * to a `FetchOutcome`; redirect/HTML guards (2.3), size caps (2.4), caching
  * (2.5) and dedup (2.6) layer on top.
  */
-import { RequestSpec } from "caido:utils";
 import type { SDK } from "caido:plugin";
+import { RequestSpec } from "caido:utils";
 import type { AuthTemplate, FetchResult } from "shared";
 
 import { type AuthContext, sameOrigin, stripIfCrossOrigin } from "./auth";
@@ -90,7 +90,10 @@ const isContentStatus = (status: number): boolean =>
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 /** Case-insensitive lookup of the first value of a header. */
-function header(headers: Record<string, string[]>, name: string): string | undefined {
+function header(
+  headers: Record<string, string[]>,
+  name: string,
+): string | undefined {
   const lower = name.toLowerCase();
   for (const k of Object.keys(headers)) {
     if (k.toLowerCase() === lower) return headers[k]?.[0];
@@ -99,7 +102,11 @@ function header(headers: Record<string, string[]>, name: string): string | undef
 }
 
 /** Case-insensitive ASCII prefix match on raw bytes (no TextDecoder needed). */
-function startsWithAsciiCI(bytes: Uint8Array, start: number, needle: string): boolean {
+function startsWithAsciiCI(
+  bytes: Uint8Array,
+  start: number,
+  needle: string,
+): boolean {
   for (let j = 0; j < needle.length; j++) {
     const b = bytes[start + j];
     if (b === undefined) return false;
@@ -115,11 +122,21 @@ function startsWithAsciiCI(bytes: Uint8Array, start: number, needle: string): bo
  * not an object. (Raw git bytes start with zlib 0x78, `PACK`, `0xff`, or ASCII
  * like `ref:`/`[core]`/hex — never `<`.)
  */
-function looksLikeHtml(headers: Record<string, string[]>, bytes: Uint8Array): boolean {
+function looksLikeHtml(
+  headers: Record<string, string[]>,
+  bytes: Uint8Array,
+): boolean {
   const ctype = header(headers, "content-type") ?? "";
   if (/text\/html/i.test(ctype)) return true;
   let i = 0;
-  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) i++;
+  while (
+    i < bytes.length &&
+    (bytes[i] === 0x20 ||
+      bytes[i] === 0x09 ||
+      bytes[i] === 0x0a ||
+      bytes[i] === 0x0d)
+  )
+    i++;
   if (bytes[i] !== 0x3c) return false; // not '<'
   return (
     startsWithAsciiCI(bytes, i, "<!doctype html") ||
@@ -169,12 +186,23 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
     return res.bytes.length > cfg.maxResponseBytes;
   }
 
-  async function sendOnce(url: string, opts: FetchOptions): Promise<RawResponse> {
+  async function sendOnce(
+    url: string,
+    opts: FetchOptions,
+  ): Promise<RawResponse> {
     // Auth headers are applied ONLY when the target is same-origin with the
     // auth context — they are stripped on any cross-origin hop.
-    const headers: Record<string, string> = { ...stripIfCrossOrigin(opts.auth, url) };
-    if (opts.range) headers["Range"] = `bytes=${opts.range[0]}-${opts.range[1]}`;
-    return send({ url, method: "GET", headers, maxBytes: cfg.maxResponseBytes });
+    const headers: Record<string, string> = {
+      ...stripIfCrossOrigin(opts.auth, url),
+    };
+    if (opts.range)
+      headers["Range"] = `bytes=${opts.range[0]}-${opts.range[1]}`;
+    return send({
+      url,
+      method: "GET",
+      headers,
+      maxBytes: cfg.maxResponseBytes,
+    });
   }
 
   async function fetchPath(
@@ -199,7 +227,8 @@ export function createTransport(send: RawSend, cfg: TransportCfg) {
     if (overCap(res)) return tooLarge(res);
 
     const content = isContentStatus(res.status);
-    if (content && looksLikeHtml(res.headers, res.bytes)) return notAnObject(res);
+    if (content && looksLikeHtml(res.headers, res.bytes))
+      return notAnObject(res);
 
     const fromRange = res.status === 206;
     return {

@@ -15,8 +15,8 @@ import { err, ok } from "shared";
 
 import type { createRegistry } from "./repos";
 import { resolveUrl, sendRaw } from "./transport";
-import type { Limits } from "./util/limits";
 import { b64ToBytes, bytesToB64 } from "./util/bytes";
+import type { Limits } from "./util/limits";
 
 type Registry = ReturnType<typeof createRegistry>;
 
@@ -26,7 +26,8 @@ export type Emit = {
   (event: "fetch:progress", payload: FetchProgress): void;
 };
 
-const msg = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+const msg = (e: unknown): string =>
+  e instanceof Error ? e.message : String(e);
 
 /**
  * Decode a base64 payload and re-encode it, proving binary bytes survive the
@@ -93,7 +94,11 @@ export function createBackend(deps: {
   ): Promise<Result<FetchResult>> {
     const started = Date.now();
     try {
-      const res = await registry.fetchGitPath(repoId, path, range ? { range } : {});
+      const res = await registry.fetchGitPath(
+        repoId,
+        path,
+        range ? { range } : {},
+      );
       emit("fetch:log", {
         url: res.url,
         status: res.status,

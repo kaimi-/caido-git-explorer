@@ -63,12 +63,18 @@ export type ExportResult = {
 export type API = {
   // Runtime-prototype calls (Phase 1 Diagnostics; SDK-independent binary relay).
   echoBytes: (b64: string) => Result<string>;
-  probeHead: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<HeadProbe>>;
+  probeHead: (
+    baseUrl: string,
+    auth?: AuthTemplate,
+  ) => Promise<Result<HeadProbe>>;
 
   // Production contract (spec §5/§6). All reads go through a connected repo so
   // the backend can cache, de-duplicate, and isolate by auth context.
   /** Register a repository (origin+auth+url → repoId); no fetching happens here. */
-  connectRepo: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<RepoHandle>>;
+  connectRepo: (
+    baseUrl: string,
+    auth?: AuthTemplate,
+  ) => Promise<Result<RepoHandle>>;
   /** Fetch one `.git`-relative path for a connected repo. Cached & de-duplicated. */
   fetchGitPath: (
     repoId: string,

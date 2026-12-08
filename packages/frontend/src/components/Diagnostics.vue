@@ -3,8 +3,8 @@ import Button from "primevue/button";
 import InputText from "primevue/inputtext";
 import { ref } from "vue";
 
-import { b64ToBytes, bytesToB64 } from "@/git/bytes";
 import { createBackendFetcher } from "@/git/backendFetcher";
+import { b64ToBytes, bytesToB64 } from "@/git/bytes";
 import { createEngine } from "@/git/engine";
 import { readOneObjectViaRange } from "@/git/packReader";
 import { useSDK } from "@/plugins/sdk";
@@ -44,11 +44,36 @@ const COLOR: Record<CheckStatus, string> = {
 function template(): Check[] {
   return [
     { id: "rpc", label: "RPC channel (echoBytes)", status: "idle", detail: "" },
-    { id: "binary", label: "Binary round-trip integrity", status: "idle", detail: "" },
-    { id: "http", label: "Outbound HTTP + headers (probeHead)", status: "idle", detail: "" },
-    { id: "engine", label: "Git engine read-through (connect → tree → blob)", status: "idle", detail: "" },
-    { id: "inflate", label: "Decompression codec (offline deflate ↔ inflate)", status: "idle", detail: "" },
-    { id: "pack", label: "Packfile Range read (one object, SHA-1 verified)", status: "idle", detail: "" },
+    {
+      id: "binary",
+      label: "Binary round-trip integrity",
+      status: "idle",
+      detail: "",
+    },
+    {
+      id: "http",
+      label: "Outbound HTTP + headers (probeHead)",
+      status: "idle",
+      detail: "",
+    },
+    {
+      id: "engine",
+      label: "Git engine read-through (connect → tree → blob)",
+      status: "idle",
+      detail: "",
+    },
+    {
+      id: "inflate",
+      label: "Decompression codec (offline deflate ↔ inflate)",
+      status: "idle",
+      detail: "",
+    },
+    {
+      id: "pack",
+      label: "Packfile Range read (one object, SHA-1 verified)",
+      status: "idle",
+      detail: "",
+    },
   ];
 }
 
@@ -90,7 +115,8 @@ async function run(): Promise<void> {
   set("rpc", "running", "");
   try {
     const r = await sdk.backend.echoBytes("");
-    if (r.kind === "Ok" && r.value === "") set("rpc", "pass", "echo round-trip ok");
+    if (r.kind === "Ok" && r.value === "")
+      set("rpc", "pass", "echo round-trip ok");
     else set("rpc", "fail", r.kind === "Ok" ? "unexpected echo" : r.error);
   } catch (e) {
     set("rpc", "fail", msg(e));
@@ -105,7 +131,11 @@ async function run(): Promise<void> {
     if (r.kind !== "Ok") throw new Error(r.error);
     const back = b64ToBytes(r.value);
     const ok = back.length === 256 && back.every((b, i) => b === bytes[i]);
-    set("binary", ok ? "pass" : "fail", ok ? "256 bytes intact" : "byte mismatch");
+    set(
+      "binary",
+      ok ? "pass" : "fail",
+      ok ? "256 bytes intact" : "byte mismatch",
+    );
   } catch (e) {
     set("binary", "fail", msg(e));
   }
@@ -115,8 +145,13 @@ async function run(): Promise<void> {
   try {
     const r = await sdk.backend.probeHead(base);
     if (r.kind !== "Ok") throw new Error(r.error);
-    const server = (r.value.headers["server"] ?? r.value.headers["Server"] ?? [])[0] ?? "—";
-    set("http", r.value.status === 200 ? "pass" : "fail", `HTTP ${r.value.status} · server: ${server}`);
+    const server =
+      (r.value.headers["server"] ?? r.value.headers["Server"] ?? [])[0] ?? "—";
+    set(
+      "http",
+      r.value.status === 200 ? "pass" : "fail",
+      `HTTP ${r.value.status} · server: ${server}`,
+    );
   } catch (e) {
     set("http", "fail", msg(e));
   }
@@ -136,7 +171,11 @@ async function run(): Promise<void> {
         return info.headOid;
       }
       if (!info.headOid) {
-        set("engine", "partial", "no resolvable HEAD — index-based reconstruction applies (Phase 4)");
+        set(
+          "engine",
+          "partial",
+          "no resolvable HEAD — index-based reconstruction applies (Phase 4)",
+        );
         return null;
       }
       const oid = info.headOid;
@@ -144,26 +183,46 @@ async function run(): Promise<void> {
       try {
         commit = await engine.readCommit(oid);
       } catch {
-        set("engine", "partial", `HEAD ${oid.slice(0, 7)} resolved; commit object not retrievable here (packed/undiscoverable — pack discovery + index fallback in Phase 4)`);
+        set(
+          "engine",
+          "partial",
+          `HEAD ${oid.slice(0, 7)} resolved; commit object not retrievable here (packed/undiscoverable — pack discovery + index fallback in Phase 4)`,
+        );
         return oid;
       }
       let entries;
       try {
         entries = await engine.readTree(commit.tree);
       } catch {
-        set("engine", "partial", `commit read; tree ${commit.tree.slice(0, 7)} not retrievable here (packed/undiscoverable — Phase 4)`);
+        set(
+          "engine",
+          "partial",
+          `commit read; tree ${commit.tree.slice(0, 7)} not retrievable here (packed/undiscoverable — Phase 4)`,
+        );
         return oid;
       }
       const blob = entries.find((e) => e.type === "blob");
       if (!blob) {
-        set("engine", "pass", `connected; read root tree (${entries.length} entries)`);
+        set(
+          "engine",
+          "pass",
+          `connected; read root tree (${entries.length} entries)`,
+        );
         return oid;
       }
       try {
         const data = await engine.readBlob(blob.oid);
-        set("engine", "pass", `HEAD ${oid.slice(0, 7)} · read ${blob.path} (${data.length} B)`);
+        set(
+          "engine",
+          "pass",
+          `HEAD ${oid.slice(0, 7)} · read ${blob.path} (${data.length} B)`,
+        );
       } catch {
-        set("engine", "partial", `connected; read tree; ${blob.path} object unavailable here — handled lazily per-file (Phase 4 fallback)`);
+        set(
+          "engine",
+          "partial",
+          `connected; read tree; ${blob.path} object unavailable here — handled lazily per-file (Phase 4 fallback)`,
+        );
       }
       return oid;
     } catch (e) {
@@ -175,11 +234,21 @@ async function run(): Promise<void> {
   // 5. Decompression codec, offline (what the pack reader relies on).
   set("inflate", "running", "");
   try {
-    const sample = new TextEncoder().encode("git-explorer diagnostics ".repeat(8));
+    const sample = new TextEncoder().encode(
+      "git-explorer diagnostics ".repeat(8),
+    );
     const deflated = await deflate(sample);
     const inflated = await inflate(deflated);
-    const ok = inflated.length === sample.length && inflated.every((b, i) => b === sample[i]);
-    set("inflate", ok ? "pass" : "fail", ok ? `codec ok (${deflated.length} → ${inflated.length} B)` : "codec mismatch");
+    const ok =
+      inflated.length === sample.length &&
+      inflated.every((b, i) => b === sample[i]);
+    set(
+      "inflate",
+      ok ? "pass" : "fail",
+      ok
+        ? `codec ok (${deflated.length} → ${inflated.length} B)`
+        : "codec mismatch",
+    );
   } catch (e) {
     set("inflate", "fail", msg(e));
   }
@@ -189,9 +258,15 @@ async function run(): Promise<void> {
   try {
     const packs = await fetcher(".git/objects/info/packs");
     if (!packs.bytes) {
-      set("pack", "skip", "no objects/info/packs (point at a packed repo for this check)");
+      set(
+        "pack",
+        "skip",
+        "no objects/info/packs (point at a packed repo for this check)",
+      );
     } else {
-      const m = /P (pack-[0-9a-f]+)\.pack/.exec(new TextDecoder().decode(packs.bytes));
+      const m = /P (pack-[0-9a-f]+)\.pack/.exec(
+        new TextDecoder().decode(packs.bytes),
+      );
       if (!m) {
         set("pack", "skip", "no packfile listed in info/packs");
       } else {
@@ -204,13 +279,18 @@ async function run(): Promise<void> {
           set("pack", "skip", "no commit oid available to read");
         } else {
           const obj = await readOneObjectViaRange(fetcher, m[1]!, oid);
-          set("pack", obj.verified ? "pass" : "fail", `${obj.type} ${oid.slice(0, 7)} via Range · SHA-1 ${obj.verified ? "verified" : "MISMATCH"}`);
+          set(
+            "pack",
+            obj.verified ? "pass" : "fail",
+            `${obj.type} ${oid.slice(0, 7)} via Range · SHA-1 ${obj.verified ? "verified" : "MISMATCH"}`,
+          );
         }
       }
     }
   } catch (e) {
     const code = (e as { code?: string }).code;
-    if (code === "DELTA_UNSUPPORTED") set("pack", "skip", "HEAD commit is delta-encoded — try another repo");
+    if (code === "DELTA_UNSUPPORTED")
+      set("pack", "skip", "HEAD commit is delta-encoded — try another repo");
     else set("pack", "fail", msg(e));
   }
 
@@ -223,15 +303,26 @@ async function run(): Promise<void> {
     <div class="flex flex-col gap-1">
       <h2 class="text-lg font-semibold">Diagnostics</h2>
       <p class="text-sm" style="opacity: 0.7">
-        Runtime self-check. Point at an exposed <code>.git/</code> base URL and run the probes.
-        On a partially accessible repo, unavailable objects are reported as
-        <span style="color: #4a90d9">partial</span> (expected) — never as a failure.
+        Runtime self-check. Point at an exposed <code>.git/</code> base URL and
+        run the probes. On a partially accessible repo, unavailable objects are
+        reported as <span style="color: #4a90d9">partial</span> (expected) —
+        never as a failure.
       </p>
     </div>
 
     <div class="flex gap-2 items-center">
-      <InputText v-model="url" class="flex-1" placeholder="https://target.test/.git/" :disabled="running" />
-      <Button :label="running ? 'Running…' : 'Run checks'" icon="fas fa-play" :disabled="running" @click="run" />
+      <InputText
+        v-model="url"
+        class="flex-1"
+        placeholder="https://target.test/.git/"
+        :disabled="running"
+      />
+      <Button
+        :label="running ? 'Running…' : 'Run checks'"
+        icon="fas fa-play"
+        :disabled="running"
+        @click="run"
+      />
     </div>
 
     <div class="flex flex-col gap-1">
@@ -241,10 +332,18 @@ async function run(): Promise<void> {
         class="flex items-start gap-3 py-2 px-3 rounded"
         style="border: 1px solid rgba(128, 128, 128, 0.25)"
       >
-        <i :class="[ICON[c.status], 'mt-0.5 w-4 text-center']" :style="{ color: COLOR[c.status] }" />
+        <i
+          :class="[ICON[c.status], 'mt-0.5 w-4 text-center']"
+          :style="{ color: COLOR[c.status] }"
+        />
         <div class="flex flex-col">
           <span class="text-sm font-medium">{{ c.label }}</span>
-          <span v-if="c.detail" class="text-xs break-all" style="opacity: 0.7">{{ c.detail }}</span>
+          <span
+            v-if="c.detail"
+            class="text-xs break-all"
+            style="opacity: 0.7"
+            >{{ c.detail }}</span
+          >
         </div>
       </div>
       <p v-if="checks.length === 0" class="text-sm" style="opacity: 0.7">
