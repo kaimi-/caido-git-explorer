@@ -10,6 +10,9 @@ export default defineConfig({
       "caido:utils": fileURLToPath(
         new URL("./test/stubs/caido-utils.ts", import.meta.url),
       ),
+      // `sqlite` is a Caido-runtime virtual module; cache.ts imports only its
+      // `Database` type. Stub the path so vite can resolve it headlessly.
+      sqlite: fileURLToPath(new URL("./test/stubs/sqlite.ts", import.meta.url)),
     },
   },
   test: {
