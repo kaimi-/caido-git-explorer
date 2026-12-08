@@ -31,6 +31,8 @@ export type ServerOpts = {
   corrupt?: (path: string) => boolean;
   /** Redirect (302) requests whose path starts with this prefix to the other origin. */
   redirectCrossOrigin?: string;
+  /** Fixed listen port (default 0 = ephemeral). Used by the dev serve helper. */
+  port?: number;
 };
 
 export type RequestRecord = {
@@ -58,9 +60,9 @@ function safeJoin(root: string, urlPath: string): string | null {
   return abs;
 }
 
-function listen(server: Server): Promise<number> {
+function listen(server: Server, port = 0): Promise<number> {
   return new Promise((resolve) => {
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(port, "127.0.0.1", () => {
       resolve((server.address() as AddressInfo).port);
     });
   });
@@ -79,7 +81,7 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
   }
 
   const main = createServer((req, res) => handle(req, res, true));
-  const port = await listen(main);
+  const port = await listen(main, opts.port ?? 0);
   const url = `http://127.0.0.1:${port}`;
 
   function handle(req: IncomingMessage, res: ServerResponse, isMain: boolean): void {

@@ -19,10 +19,29 @@ export type HeadProbe = {
   b64: string | null;
 };
 
+/**
+ * Result of fetching one `.git`-relative path. Mirrors the frontend's
+ * `RpcFetchResult`; the body crosses the RPC boundary as base64.
+ */
+export type FetchResult = {
+  b64: string | null;
+  status: number;
+  byteLength: number;
+  cacheHit: boolean;
+  fromRange: boolean;
+};
+
 export type API = {
   // Template demo call (removed once the Diagnostics panel lands).
   generateRandomString: (length: number) => Result<string>;
   // Runtime-prototype calls (Phase 1).
   echoBytes: (b64: string) => Result<string>;
   probeHead: (baseUrl: string, auth?: AuthTemplate) => Promise<Result<HeadProbe>>;
+  /** Fetch one `.git`-relative path (optionally a byte range). Uncached in v1. */
+  fetchGitPath: (
+    baseUrl: string,
+    path: string,
+    range?: [number, number],
+    auth?: AuthTemplate,
+  ) => Promise<Result<FetchResult>>;
 };

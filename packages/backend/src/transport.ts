@@ -12,18 +12,24 @@ export type RawResponse = {
   status: number;
   headers: Record<string, string[]>;
   body: Uint8Array;
+  /** True when the server answered a Range request with 206 Partial Content. */
+  fromRange: boolean;
 };
 
 /**
- * Derive the URL of a `.git` file under a user-supplied base. Forgiving for the
- * Diagnostics panel: a base already pointing at `.git/` is used as-is, otherwise
- * `.git/` is appended. The authoritative URL layer arrives in Phase 2.
+ * Resolve the absolute URL of a `.git`-relative path under a user-supplied base.
+ *
+ * The frontend addresses files as `.git/<...>` (what isomorphic-git emits), so
+ * the base is reduced to the repository's site root — a trailing `.git` or
+ * `.git/` (and redundant slashes/whitespace) are stripped — and the path is
+ * appended. A base pointing at `.git/`, at the repo root, or at a subpath all
+ * resolve correctly, and `.git` is never doubled.
  */
-export function gitFileUrl(baseUrl: string, path: string): string {
-  let base = baseUrl.trim();
-  if (!base.endsWith("/")) base += "/";
-  if (/\.git\/$/i.test(base)) return base + path;
-  return base + ".git/" + path;
+export function resolveUrl(baseUrl: string, path: string): string {
+  let base = baseUrl.trim().replace(/\/+$/, "");
+  base = base.replace(/\/\.git$/i, "");
+  const rel = path.replace(/^\/+/, "");
+  return `${base}/${rel}`;
 }
 
 /** Send a GET and return status, headers, and the raw response body bytes. */
@@ -31,6 +37,7 @@ export async function sendRaw(
   sdk: SDK,
   url: string,
   auth?: AuthTemplate,
+  range?: [number, number],
 ): Promise<RawResponse> {
   const spec = new RequestSpec(url);
   if (auth?.headers) {
@@ -38,12 +45,17 @@ export async function sendRaw(
       spec.setHeader(name, value);
     }
   }
+  if (range) {
+    spec.setHeader("Range", `bytes=${range[0]}-${range[1]}`);
+  }
   const sent = await sdk.requests.send(spec);
   const response = sent.response;
   const body = response.getBody();
+  const status = response.getCode();
   return {
-    status: response.getCode(),
+    status,
     headers: response.getHeaders(),
     body: body ? body.toRaw() : new Uint8Array(0),
+    fromRange: status === 206,
   };
 }

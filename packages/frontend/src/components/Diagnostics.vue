@@ -1,0 +1,223 @@
+<script setup lang="ts">
+import Button from "primevue/button";
+import InputText from "primevue/inputtext";
+import { ref } from "vue";
+
+import { b64ToBytes, bytesToB64 } from "@/git/bytes";
+import { createBackendFetcher } from "@/git/backendFetcher";
+import { createEngine } from "@/git/engine";
+import { readOneObjectViaRange } from "@/git/packReader";
+import { useSDK } from "@/plugins/sdk";
+
+/**
+ * Runtime-validation panel for the Phase 1 live checkpoint. It proves, inside a
+ * real Caido instance, that the whole stack works end to end: the RPC channel,
+ * binary transfer across the JSON boundary, outbound HTTP via the backend, the
+ * isomorphic-git engine over the virtual FS, the decompression codec, and the
+ * custom HTTP-Range packfile reader.
+ */
+type CheckStatus = "idle" | "running" | "pass" | "fail" | "skip";
+type Check = { id: string; label: string; status: CheckStatus; detail: string };
+
+const sdk = useSDK();
+const url = ref("http://127.0.0.1:8099/packed/");
+const running = ref(false);
+const checks = ref<Check[]>([]);
+
+const ICON: Record<CheckStatus, string> = {
+  idle: "fas fa-circle",
+  running: "fas fa-spinner fa-spin",
+  pass: "fas fa-check-circle",
+  fail: "fas fa-times-circle",
+  skip: "fas fa-minus-circle",
+};
+const COLOR: Record<CheckStatus, string> = {
+  idle: "#9aa0a6",
+  running: "#4a90d9",
+  pass: "#3fae5a",
+  fail: "#d9534f",
+  skip: "#d0a640",
+};
+
+function template(): Check[] {
+  return [
+    { id: "rpc", label: "RPC channel (echoBytes)", status: "idle", detail: "" },
+    { id: "binary", label: "Binary round-trip integrity", status: "idle", detail: "" },
+    { id: "http", label: "Outbound HTTP + headers (probeHead)", status: "idle", detail: "" },
+    { id: "engine", label: "Git engine read-through (connect → tree → blob)", status: "idle", detail: "" },
+    { id: "inflate", label: "Decompression codec (offline deflate ↔ inflate)", status: "idle", detail: "" },
+    { id: "pack", label: "Packfile Range read (one object, SHA-1 verified)", status: "idle", detail: "" },
+  ];
+}
+
+function set(id: string, status: CheckStatus, detail: string): void {
+  const c = checks.value.find((x) => x.id === id);
+  if (c) {
+    c.status = status;
+    c.detail = detail;
+  }
+}
+
+function msg(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+async function deflate(data: Uint8Array): Promise<Uint8Array> {
+  const body = new Response(data).body!;
+  const out = await new Response(
+    body.pipeThrough(new CompressionStream("deflate")),
+  ).arrayBuffer();
+  return new Uint8Array(out);
+}
+
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  const body = new Response(data).body!;
+  const out = await new Response(
+    body.pipeThrough(new DecompressionStream("deflate")),
+  ).arrayBuffer();
+  return new Uint8Array(out);
+}
+
+async function run(): Promise<void> {
+  running.value = true;
+  checks.value = template();
+  const base = url.value.trim();
+  const fetcher = createBackendFetcher(sdk, base);
+
+  // 1. RPC channel up.
+  set("rpc", "running", "");
+  try {
+    const r = await sdk.backend.echoBytes("");
+    if (r.kind === "Ok" && r.value === "") set("rpc", "pass", "echo round-trip ok");
+    else set("rpc", "fail", r.kind === "Ok" ? "unexpected echo" : r.error);
+  } catch (e) {
+    set("rpc", "fail", msg(e));
+  }
+
+  // 2. Binary bytes survive the JSON boundary.
+  set("binary", "running", "");
+  try {
+    const bytes = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) bytes[i] = (i * 7 + 3) & 0xff;
+    const r = await sdk.backend.echoBytes(bytesToB64(bytes));
+    if (r.kind !== "Ok") throw new Error(r.error);
+    const back = b64ToBytes(r.value);
+    const ok = back.length === 256 && back.every((b, i) => b === bytes[i]);
+    set("binary", ok ? "pass" : "fail", ok ? "256 bytes intact" : "byte mismatch");
+  } catch (e) {
+    set("binary", "fail", msg(e));
+  }
+
+  // 3. Outbound HTTP via backend + header relay.
+  set("http", "running", "");
+  try {
+    const r = await sdk.backend.probeHead(base);
+    if (r.kind !== "Ok") throw new Error(r.error);
+    const server = (r.value.headers["server"] ?? r.value.headers["Server"] ?? [])[0] ?? "—";
+    set("http", r.value.status === 200 ? "pass" : "fail", `HTTP ${r.value.status} · server: ${server}`);
+  } catch (e) {
+    set("http", "fail", msg(e));
+  }
+
+  // 4. isomorphic-git engine over the virtual FS.
+  let headOid: string | null = null;
+  set("engine", "running", "");
+  try {
+    const engine = createEngine(fetcher);
+    const info = await engine.connect();
+    headOid = info.headOid;
+    if (info.objectFormat === "sha256") {
+      set("engine", "fail", "SHA-256 repository (unsupported in v1)");
+    } else if (!headOid) {
+      set("engine", "fail", "no resolvable HEAD at this base");
+    } else {
+      const commit = await engine.readCommit(headOid);
+      const entries = await engine.readTree(commit.tree);
+      const blob = entries.find((e) => e.type === "blob");
+      if (!blob) throw new Error("no blob in the root tree");
+      const data = await engine.readBlob(blob.oid);
+      set("engine", "pass", `HEAD ${headOid.slice(0, 7)} · read ${blob.path} (${data.length} B)`);
+    }
+  } catch (e) {
+    set("engine", "fail", msg(e));
+  }
+
+  // 5. Decompression codec, offline (what the pack reader relies on).
+  set("inflate", "running", "");
+  try {
+    const sample = new TextEncoder().encode("git-explorer diagnostics ".repeat(8));
+    const deflated = await deflate(sample);
+    const inflated = await inflate(deflated);
+    const ok = inflated.length === sample.length && inflated.every((b, i) => b === sample[i]);
+    set("inflate", ok ? "pass" : "fail", ok ? `codec ok (${deflated.length} → ${inflated.length} B)` : "codec mismatch");
+  } catch (e) {
+    set("inflate", "fail", msg(e));
+  }
+
+  // 6. Lazy packfile object read via a single HTTP Range request.
+  set("pack", "running", "");
+  try {
+    const packs = await fetcher(".git/objects/info/packs");
+    if (!packs.bytes) {
+      set("pack", "skip", "no objects/info/packs (point at a packed repo for this check)");
+    } else {
+      const m = /P (pack-[0-9a-f]+)\.pack/.exec(new TextDecoder().decode(packs.bytes));
+      if (!m) {
+        set("pack", "skip", "no packfile listed in info/packs");
+      } else {
+        let oid = headOid;
+        if (!oid) {
+          const ref = await fetcher(".git/refs/heads/main");
+          oid = ref.bytes ? new TextDecoder().decode(ref.bytes).trim() : null;
+        }
+        if (!oid) {
+          set("pack", "skip", "no commit oid available to read");
+        } else {
+          const obj = await readOneObjectViaRange(fetcher, m[1]!, oid);
+          set("pack", obj.verified ? "pass" : "fail", `${obj.type} ${oid.slice(0, 7)} via Range · SHA-1 ${obj.verified ? "verified" : "MISMATCH"}`);
+        }
+      }
+    }
+  } catch (e) {
+    const code = (e as { code?: string }).code;
+    if (code === "DELTA_UNSUPPORTED") set("pack", "skip", "HEAD commit is delta-encoded — try another repo");
+    else set("pack", "fail", msg(e));
+  }
+
+  running.value = false;
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-4 p-4 h-full">
+    <div class="flex flex-col gap-1">
+      <h2 class="text-lg font-semibold">Diagnostics</h2>
+      <p class="text-sm" style="opacity: 0.7">
+        Runtime self-check. Point at an exposed <code>.git/</code> base URL and run the probes.
+      </p>
+    </div>
+
+    <div class="flex gap-2 items-center">
+      <InputText v-model="url" class="flex-1" placeholder="https://target.test/.git/" :disabled="running" />
+      <Button :label="running ? 'Running…' : 'Run checks'" icon="fas fa-play" :disabled="running" @click="run" />
+    </div>
+
+    <div class="flex flex-col gap-1">
+      <div
+        v-for="c in checks"
+        :key="c.id"
+        class="flex items-start gap-3 py-2 px-3 rounded"
+        style="border: 1px solid rgba(128, 128, 128, 0.25)"
+      >
+        <i :class="[ICON[c.status], 'mt-0.5 w-4 text-center']" :style="{ color: COLOR[c.status] }" />
+        <div class="flex flex-col">
+          <span class="text-sm font-medium">{{ c.label }}</span>
+          <span v-if="c.detail" class="text-xs break-all" style="opacity: 0.7">{{ c.detail }}</span>
+        </div>
+      </div>
+      <p v-if="checks.length === 0" class="text-sm" style="opacity: 0.7">
+        No checks run yet.
+      </p>
+    </div>
+  </div>
+</template>

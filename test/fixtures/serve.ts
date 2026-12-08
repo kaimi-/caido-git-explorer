@@ -18,7 +18,8 @@ async function main() {
   const root = process.env.GIX_FIXTURE_DIR ?? mkdtempSync(join(tmpdir(), "gix-serve-"));
   process.stdout.write(`Generating fixtures in ${root} ...\n`);
   await generateFixtures(root);
-  const server = await startServer({ root, directoryListing: true, range: true });
+  const port = process.env.GIX_FIXTURE_PORT ? Number(process.env.GIX_FIXTURE_PORT) : 8099;
+  const server = await startServer({ root, directoryListing: true, range: true, port });
   process.stdout.write(`\nFixture server listening at ${server.url}\n`);
   process.stdout.write(`Connectable .git bases:\n`);
   for (const name of FIXTURE_NAMES) {

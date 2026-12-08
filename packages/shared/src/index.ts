@@ -4,7 +4,7 @@ import type { API } from "./api";
 import type { Events } from "./events";
 
 export { type Result, ok, err } from "./result";
-export type { API, AuthTemplate, HeadProbe } from "./api";
+export type { API, AuthTemplate, HeadProbe, FetchResult } from "./api";
 export type { Events } from "./events";
 
 export type Spec = DefinePluginPackageSpec<{
