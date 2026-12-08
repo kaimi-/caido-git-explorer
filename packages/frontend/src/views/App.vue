@@ -4,6 +4,7 @@ import SplitterPanel from "primevue/splitterpanel";
 
 import Toolbar from "@/components/Toolbar.vue";
 import Tree from "@/components/Tree.vue";
+import Viewer from "@/components/Viewer.vue";
 import { useSDK } from "@/plugins/sdk";
 import { createRepoStore } from "@/state/repo";
 import { createRepoBackend } from "@/state/repoBackend";
@@ -27,10 +28,7 @@ const store = createRepoStore(createRepoBackend(sdk));
           <Tree :store="store" />
         </SplitterPanel>
         <SplitterPanel :size="68" :min-size="30" class="min-w-0">
-          <div class="flex items-center justify-center h-full text-sm" style="opacity: 0.55">
-            <span v-if="store.openFile.value">{{ store.openFile.value.path }}</span>
-            <span v-else>Select a file to view its contents.</span>
-          </div>
+          <Viewer :store="store" />
         </SplitterPanel>
       </Splitter>
     </div>
