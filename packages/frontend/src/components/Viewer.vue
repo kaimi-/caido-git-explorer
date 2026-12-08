@@ -1,19 +1,22 @@
 <script setup lang="ts">
+import Button from "primevue/button";
 import Tag from "primevue/tag";
-import { computed } from "vue";
+import { computed, ref, watch } from "vue";
 
 import { decodeText, isBinary } from "@/git/bytes";
 import type { RepoStore } from "@/state/repo";
 
 import HexView from "./HexView.vue";
+import SourceView from "./SourceView.vue";
 import { shortOid } from "./toolbarModel";
+import { availableViews, downloadName, languageFor, prettyJson, type ViewMode } from "./viewerModel";
 
 /**
- * File viewer. Shows the open blob's path, object id, size, and retrieval
- * status, then its content: a hex dump for binary blobs, otherwise decoded
- * UTF-8 text. Content is rendered only as text nodes (never as a raw-HTML
- * binding), so a malicious file cannot inject markup or script. A richer
- * CodeMirror view, raw/JSON modes, copy and download land in Phase 7.
+ * File viewer. Shows the open blob's path, object id, size, source and status,
+ * then its content in one of several views: a read-only CodeMirror source view
+ * (highlight, line numbers, in-file search, word-wrap toggle), raw text, a hex
+ * dump, or pretty-printed JSON. Copy and download act on the decoded bytes.
+ * Content is only ever displayed as text, never as HTML and never executed.
  */
 const props = defineProps<{ store: RepoStore }>();
 const file = computed(() => props.store.openFile.value);
@@ -24,12 +27,54 @@ const binary = computed(() => {
 });
 const text = computed(() => {
   const b = file.value?.bytes;
-  return b && !binary.value ? decodeText(b) : "";
+  return b ? decodeText(b) : "";
 });
-const oidShort = computed(() => shortOid(file.value?.oid ?? null));
-const sourceLabel = computed(() =>
-  file.value?.source === "index" ? "from index" : "from commit",
+const views = computed(() => availableViews(binary.value));
+const mode = ref<ViewMode>("source");
+const wrap = ref(false);
+
+// Reset the view mode whenever a new file opens (binary → hex, text → source).
+watch(
+  () => [file.value?.path, binary.value] as const,
+  () => {
+    mode.value = views.value[0] ?? "raw";
+  },
 );
+
+const json = computed(() => prettyJson(text.value));
+const oidShort = computed(() => shortOid(file.value?.oid ?? null));
+const sourceLabel = computed(() => (file.value?.source === "index" ? "from index" : "from commit"));
+const language = computed(() => languageFor(file.value?.path ?? ""));
+
+async function copy(): Promise<void> {
+  const content = mode.value === "json" ? json.value.text : text.value;
+  try {
+    await navigator.clipboard.writeText(content);
+  } catch {
+    /* clipboard denied — no-op */
+  }
+}
+
+function download(): void {
+  const bytes = file.value?.bytes;
+  if (!bytes) return;
+  const blob = new Blob([bytes], { type: "application/octet-stream" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = downloadName(file.value!.path);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+const viewLabel: Record<ViewMode, string> = {
+  source: "Source",
+  raw: "Raw",
+  hex: "Hex",
+  json: "JSON",
+};
 </script>
 
 <template>
@@ -44,26 +89,73 @@ const sourceLabel = computed(() =>
         <span style="opacity: 0.7">{{ file.size }} bytes</span>
         <span style="opacity: 0.6">{{ sourceLabel }}</span>
         <Tag v-if="binary" value="binary" severity="secondary" />
-        <Tag
-          v-if="file.status === 'unavailable'"
-          value="unavailable"
-          severity="danger"
+        <Tag v-if="file.status === 'unavailable'" value="unavailable" severity="danger" />
+      </div>
+
+      <div
+        v-if="file.status !== 'unavailable'"
+        class="flex items-center gap-1 px-3 py-1 text-xs"
+        style="border-bottom: 1px solid rgba(128, 128, 128, 0.15)"
+      >
+        <Button
+          v-for="v in views"
+          :key="v"
+          :label="viewLabel[v]"
+          size="small"
+          :text="mode !== v"
+          :severity="mode === v ? 'primary' : 'secondary'"
+          @click="mode = v"
+        />
+        <span class="flex-1" />
+        <Button
+          v-if="mode === 'source' || mode === 'raw' || mode === 'json'"
+          :label="wrap ? 'No wrap' : 'Wrap'"
+          icon="fas fa-text-width"
+          size="small"
+          text
+          severity="secondary"
+          @click="wrap = !wrap"
+        />
+        <Button
+          label="Copy"
+          icon="fas fa-copy"
+          size="small"
+          text
+          severity="secondary"
+          :disabled="binary && mode !== 'json'"
+          @click="copy"
+        />
+        <Button
+          label="Download"
+          icon="fas fa-download"
+          size="small"
+          text
+          severity="secondary"
+          @click="download"
         />
       </div>
 
       <div class="flex-1 min-h-0 overflow-hidden">
-        <div
-          v-if="file.status === 'unavailable'"
-          class="p-4 text-sm"
-          style="color: #d9534f"
-        >
+        <div v-if="file.status === 'unavailable'" class="p-4 text-sm" style="color: #d9534f">
           Object could not be retrieved.
           <span v-if="file.error" style="opacity: 0.8">({{ file.error }})</span>
         </div>
-        <HexView v-else-if="binary && file.bytes" :bytes="file.bytes" />
+        <HexView v-else-if="mode === 'hex' && file.bytes" :bytes="file.bytes" />
+        <SourceView
+          v-else-if="mode === 'source'"
+          :text="text"
+          :language="language"
+          :wrap="wrap"
+        />
+        <pre
+          v-else-if="mode === 'json'"
+          class="font-mono text-xs overflow-auto h-full p-3"
+          :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
+        >{{ json.text }}</pre>
         <pre
           v-else
-          class="font-mono text-xs overflow-auto h-full p-3 whitespace-pre"
+          class="font-mono text-xs overflow-auto h-full p-3"
+          :class="wrap ? 'whitespace-pre-wrap break-all' : 'whitespace-pre'"
         >{{ text }}</pre>
       </div>
     </template>

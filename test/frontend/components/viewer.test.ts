@@ -62,6 +62,7 @@ describe("viewer injection safety", () => {
       "components/Viewer.vue",
       "components/HexView.vue",
       "components/Metadata.vue",
+      "components/SourceView.vue",
     ]) {
       const text = src(file);
       expect(text).not.toMatch(/v-html/);
