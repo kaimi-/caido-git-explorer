@@ -20,7 +20,7 @@ type CheckStatus = "idle" | "running" | "pass" | "fail" | "skip";
 type Check = { id: string; label: string; status: CheckStatus; detail: string };
 
 const sdk = useSDK();
-const url = ref("http://127.0.0.1:8099/packed/");
+const url = ref("http://127.0.0.1:8099/mixed/");
 const running = ref(false);
 const checks = ref<Check[]>([]);
 

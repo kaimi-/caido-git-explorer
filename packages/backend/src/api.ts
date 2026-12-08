@@ -2,7 +2,7 @@ import type { SDK } from "caido:plugin";
 import type { AuthTemplate, FetchResult, HeadProbe, Result } from "shared";
 import { err, ok } from "shared";
 
-import { resolveUrl, sendRaw } from "./transport";
+import { resolveUrl, sendRaw, toFetchResult } from "./transport";
 import { b64ToBytes, bytesToB64 } from "./util/bytes";
 
 export function generateRandomString(sdk: SDK, length: number): Result<string> {
@@ -57,13 +57,7 @@ export async function fetchGitPath(
 ): Promise<Result<FetchResult>> {
   try {
     const res = await sendRaw(sdk, resolveUrl(baseUrl, path), auth, range);
-    return ok({
-      b64: res.body.length > 0 ? bytesToB64(res.body) : null,
-      status: res.status,
-      byteLength: res.body.length,
-      cacheHit: false,
-      fromRange: res.fromRange,
-    });
+    return ok(toFetchResult(res.status, res.body, res.fromRange));
   } catch (e) {
     return err(e instanceof Error ? e.message : String(e));
   }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { resolveUrl } from "../../packages/backend/src/transport";
+import { resolveUrl, toFetchResult } from "../../packages/backend/src/transport";
+import { b64ToBytes } from "../../packages/backend/src/util/bytes";
 
 describe("resolveUrl", () => {
   it("joins a base pointing at .git/ with a .git-prefixed path without doubling", () => {
@@ -31,5 +32,46 @@ describe("resolveUrl", () => {
     expect(resolveUrl("  https://host.test/app/.git//  ", "/.git/HEAD")).toBe(
       "https://host.test/app/.git/HEAD",
     );
+  });
+});
+
+describe("toFetchResult", () => {
+  const body = new TextEncoder().encode("hello");
+
+  it("returns the body for a 200 response", () => {
+    const r = toFetchResult(200, body, false);
+    expect(r.b64).not.toBeNull();
+    expect(Array.from(b64ToBytes(r.b64!))).toEqual(Array.from(body));
+    expect(r.byteLength).toBe(5);
+    expect(r.status).toBe(200);
+    expect(r.fromRange).toBe(false);
+  });
+
+  it("returns the body for a 206 partial response and marks fromRange", () => {
+    const r = toFetchResult(206, body, true);
+    expect(r.b64).not.toBeNull();
+    expect(r.fromRange).toBe(true);
+  });
+
+  it("treats a 404 error page as not-found (null body)", () => {
+    const html = new TextEncoder().encode("<html><body>not found</body></html>");
+    const r = toFetchResult(404, html, false);
+    expect(r.b64).toBeNull();
+    expect(r.byteLength).toBe(0);
+    expect(r.status).toBe(404);
+  });
+
+  it("treats 403 / 500 / 302 as not-found (null body)", () => {
+    for (const status of [403, 410, 500, 302]) {
+      const r = toFetchResult(status, body, false);
+      expect(r.b64, `status ${status}`).toBeNull();
+      expect(r.byteLength, `status ${status}`).toBe(0);
+    }
+  });
+
+  it("returns null for a 200 with an empty body", () => {
+    const r = toFetchResult(200, new Uint8Array(0), false);
+    expect(r.b64).toBeNull();
+    expect(r.byteLength).toBe(0);
   });
 });

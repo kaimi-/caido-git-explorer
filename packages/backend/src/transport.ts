@@ -6,7 +6,9 @@
  */
 import { RequestSpec } from "caido:utils";
 import type { SDK } from "caido:plugin";
-import type { AuthTemplate } from "shared";
+import type { AuthTemplate, FetchResult } from "shared";
+
+import { bytesToB64 } from "./util/bytes";
 
 export type RawResponse = {
   status: number;
@@ -30,6 +32,30 @@ export function resolveUrl(baseUrl: string, path: string): string {
   base = base.replace(/\/\.git$/i, "");
   const rel = path.replace(/^\/+/, "");
   return `${base}/${rel}`;
+}
+
+/**
+ * Map an HTTP response to a `FetchResult`. Only 200 and 206 carry object bytes;
+ * every other status (404, 403, 410, 5xx, a 3xx redirect, …) yields a null body
+ * so the frontend fetcher reports ENOENT. This is load-bearing: the git engine
+ * probes many non-existent paths and relies on "not found" to fall through
+ * (loose → packed, ref → packed-refs). Feeding an error page's bytes to the
+ * inflater instead produces "incorrect header check" and blocks the fallthrough.
+ */
+export function toFetchResult(
+  status: number,
+  body: Uint8Array,
+  fromRange: boolean,
+): FetchResult {
+  const isContent = status === 200 || status === 206;
+  const hasBody = isContent && body.length > 0;
+  return {
+    b64: hasBody ? bytesToB64(body) : null,
+    status,
+    byteLength: isContent ? body.length : 0,
+    cacheHit: false,
+    fromRange,
+  };
 }
 
 /** Send a GET and return status, headers, and the raw response body bytes. */
