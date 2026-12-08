@@ -2,7 +2,7 @@
 import Button from "primevue/button";
 import Splitter from "primevue/splitter";
 import SplitterPanel from "primevue/splitterpanel";
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 
 import Diagnostics from "@/components/Diagnostics.vue";
 import ExportDialog from "@/components/ExportDialog.vue";
@@ -12,6 +12,7 @@ import RequestLog from "@/components/RequestLog.vue";
 import Toolbar from "@/components/Toolbar.vue";
 import Tree from "@/components/Tree.vue";
 import Viewer from "@/components/Viewer.vue";
+import { consumePendingOpen, pendingOpen } from "@/integration/openSignal";
 import { useSDK } from "@/plugins/sdk";
 import { createRepoStore } from "@/state/repo";
 import { createRepoBackend } from "@/state/repoBackend";
@@ -39,9 +40,22 @@ function browseCommit(oid: string): void {
   view.value = "explorer";
 }
 
+/** Act on an "open from request" signal: connect to the derived repository. */
+function openPending(): void {
+  const open = consumePendingOpen();
+  if (!open) return;
+  view.value = "explorer";
+  void store.connect(open.baseUrl, open.auth);
+}
+
 let subscription: { stop: () => void } | null = null;
 onMounted(() => {
   subscription = sdk.backend.onEvent("fetch:log", (payload) => store.logFetch(payload));
+  openPending(); // a command may have set this before the page mounted
+});
+// And while the page is already open, react to a later command.
+watch(pendingOpen, (v) => {
+  if (v) openPending();
 });
 onUnmounted(() => subscription?.stop());
 </script>

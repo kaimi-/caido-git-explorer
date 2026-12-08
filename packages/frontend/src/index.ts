@@ -9,6 +9,7 @@ if (typeof (globalThis as { Buffer?: unknown }).Buffer === "undefined") {
   (globalThis as unknown as { Buffer: typeof Buffer }).Buffer = Buffer;
 }
 
+import { registerIntegrations } from "./integration";
 import { SDKPlugin } from "./plugins/sdk";
 import "./styles/index.css";
 import type { FrontendSDK } from "./types";
@@ -44,4 +45,7 @@ export const init = (sdk: FrontendSDK) => {
   sdk.sidebar.registerItem("Git Explorer", "/git-explorer", {
     icon: "fas fa-code-branch",
   });
+
+  // Context-menu / command-palette: "Open Git repository from request".
+  registerIntegrations(sdk);
 };

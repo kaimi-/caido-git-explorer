@@ -153,6 +153,8 @@ export function createRepoStore(backend: RepoBackend) {
   const fileHistoryPath = ref<string | null>(null);
   /** The current two-revision diff, if any. */
   const diff = ref<DiffState | null>(null);
+  /** The auth template in use, exposed so integrations can reuse credentials. */
+  const authTemplate = ref<AuthTemplate | undefined>(undefined);
 
   const HISTORY_PAGE = 50;
   const FILE_HISTORY_DEPTH = 50;
@@ -246,6 +248,7 @@ export function createRepoStore(backend: RepoBackend) {
     connection.value = { status: "connecting" };
     lastBaseUrl = baseUrl;
     lastAuth = auth;
+    authTemplate.value = auth;
     activeContext = null;
     history.value = [];
     historyDone.value = false;
@@ -300,6 +303,7 @@ export function createRepoStore(backend: RepoBackend) {
     fileHistory.value = [];
     fileHistoryPath.value = null;
     diff.value = null;
+    authTemplate.value = undefined;
     connection.value = { status: "disconnected" };
   }
 
@@ -537,6 +541,7 @@ export function createRepoStore(backend: RepoBackend) {
     fileHistory,
     fileHistoryPath,
     diff,
+    authTemplate,
     // actions
     connect,
     disconnect,

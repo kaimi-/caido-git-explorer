@@ -2,17 +2,42 @@
 import Button from "primevue/button";
 import { computed } from "vue";
 
-import type { RepoStore } from "@/state/repo";
+import { buildRawRequest, connectionInfoFor } from "@/integration/requestSource";
+import { useSDK } from "@/plugins/sdk";
+import type { LogRow, RepoStore } from "@/state/repo";
 
 /**
  * Network-transparency panel (spec §5): one row per underlying `fetchGitPath`
  * resolution — URL, status, size, cache hit/miss, duration — enriched by the
  * store with the object id, type, and logical path of the user action it served.
  * Newest first. All values are bound as text; nothing is interpreted as HTML.
+ * Each row can be sent to Replay to inspect the underlying object request.
  */
 const props = defineProps<{ store: RepoStore }>();
+const sdk = useSDK();
 
 const rows = computed(() => props.store.requestLog.value.slice().reverse());
+
+function canReplay(row: LogRow): boolean {
+  return typeof row.url === "string" && /^https?:\/\//.test(row.url);
+}
+
+async function sendToReplay(row: LogRow): Promise<void> {
+  if (!canReplay(row)) return;
+  try {
+    const raw = buildRawRequest(row.url, props.store.authTemplate.value);
+    await sdk.replay.createSession({
+      type: "Raw",
+      raw,
+      connectionInfo: connectionInfoFor(row.url),
+    });
+    sdk.window?.showToast?.("Sent to Replay", { variant: "success" });
+  } catch (e) {
+    sdk.window?.showToast?.(`Replay failed: ${e instanceof Error ? e.message : String(e)}`, {
+      variant: "error",
+    });
+  }
+}
 
 function statusColor(status: number, error?: string): string {
   if (error || status === 0) return "#d9534f";
@@ -67,6 +92,15 @@ function statusColor(status: number, error?: string): string {
           <span v-if="row.oid" style="opacity: 0.5"> · {{ row.oid.slice(0, 7) }}</span>
         </span>
         <span v-if="row.error" style="color: #d9534f; opacity: 0.85">{{ row.error }}</span>
+        <Button
+          v-if="canReplay(row)"
+          icon="fas fa-paper-plane"
+          severity="secondary"
+          size="small"
+          text
+          title="Send this object request to Replay"
+          @click="sendToReplay(row)"
+        />
       </div>
       <p v-if="rows.length === 0" class="px-3 py-2" style="opacity: 0.6">
         No requests yet.
