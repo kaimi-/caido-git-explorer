@@ -33,6 +33,17 @@ describe("resolveUrl", () => {
       "https://host.test/app/.git/HEAD",
     );
   });
+
+  it("collapses a '.' path segment in the base (no /./ in the request URL)", () => {
+    // Reported in the field: a base ending in '/.' or '/./' produced
+    // https://host/test/./.git/HEAD. The resolved URL must be dot-normalized.
+    expect(resolveUrl("https://host.test/test/.", ".git/HEAD")).toBe(
+      "https://host.test/test/.git/HEAD",
+    );
+    expect(resolveUrl("https://host.test/test/./.git/", ".git/HEAD")).toBe(
+      "https://host.test/test/.git/HEAD",
+    );
+  });
 });
 
 describe("toFetchResult", () => {

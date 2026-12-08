@@ -73,7 +73,15 @@ export function resolveUrl(baseUrl: string, path: string): string {
   let base = baseUrl.trim().replace(/\/+$/, "");
   base = base.replace(/\/\.git$/i, "");
   const rel = path.replace(/^\/+/, "");
-  return `${base}/${rel}`;
+  const joined = `${base}/${rel}`;
+  // Normalize through the URL parser so stray "." / ".." / "//" segments in the
+  // user-supplied base collapse (a base ending in "/." otherwise produced
+  // https://host/test/./.git/HEAD). Fall back to the raw join if unparseable.
+  try {
+    return new URL(joined).toString();
+  } catch {
+    return joined;
+  }
 }
 
 const isContentStatus = (status: number): boolean =>

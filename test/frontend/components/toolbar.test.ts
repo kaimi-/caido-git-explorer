@@ -17,6 +17,15 @@ describe("normalizeBaseUrl", () => {
     expect(normalizeBaseUrl("https://x.test/app")).toBe("https://x.test/app/.git/");
     expect(normalizeBaseUrl("  https://x.test/app/.git/  ")).toBe("https://x.test/app/.git/");
   });
+  it("collapses '.' / '..' / redundant-slash segments (no /./ leaks into the base)", () => {
+    expect(normalizeBaseUrl("https://x.test/test/.")).toBe("https://x.test/test/.git/");
+    expect(normalizeBaseUrl("https://x.test/test/./")).toBe("https://x.test/test/.git/");
+    expect(normalizeBaseUrl("https://x.test/a/b/../")).toBe("https://x.test/a/.git/");
+    expect(normalizeBaseUrl("https://x.test//app//")).toBe("https://x.test/app/.git/");
+  });
+  it("leaves a non-URL string best-effort rather than throwing", () => {
+    expect(normalizeBaseUrl("not a url")).toBe("not a url/.git/");
+  });
   it("returns empty for blank input", () => {
     expect(normalizeBaseUrl("")).toBe("");
     expect(normalizeBaseUrl("   ")).toBe("");

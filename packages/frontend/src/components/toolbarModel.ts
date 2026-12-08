@@ -8,9 +8,23 @@ import type { ConnectionState, RepoState } from "@/state/repo";
 export function normalizeBaseUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return "";
-  let base = trimmed.replace(/\/+$/, "");
-  if (!/\.git$/i.test(base)) base = `${base}/.git`;
-  return `${base}/`;
+  // Resolve through the URL parser so "." / ".." / redundant-slash segments in
+  // the path collapse before we append `.git` — otherwise a base like
+  // "https://host/test/." leaks a "/./" into every request URL.
+  let origin = "";
+  let path = trimmed;
+  try {
+    const u = new URL(trimmed);
+    origin = u.origin;
+    path = u.pathname;
+  } catch {
+    // Not a full URL (e.g. no scheme): treat the whole string as path-ish.
+    origin = "";
+    path = trimmed;
+  }
+  path = path.replace(/\/{2,}/g, "/").replace(/\/+$/, "");
+  if (!/\.git$/i.test(path)) path = `${path}/.git`;
+  return `${origin}${path}/`;
 }
 
 /** Short form of an object id (default 7 hex chars). */
