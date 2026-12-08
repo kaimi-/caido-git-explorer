@@ -13,7 +13,7 @@ import {
   resolveRef,
 } from "isomorphic-git";
 
-import { synthesizeReaddir } from "./discovery";
+import { bootstrapRefs, synthesizeReaddir } from "./discovery";
 import type { GitFetcher } from "./fetcher";
 import { createHttpFs } from "./httpFs";
 import { createObjectSource, type ObjectSourceCfg } from "./objectSource";
@@ -137,6 +137,19 @@ export function createEngine(fetcher: GitFetcher, cfg: ObjectSourceCfg = {}): En
         /* no info/refs — rely on HEAD */
       }
       if (head?.startsWith("refs/heads/")) branches.add(head.slice("refs/heads/".length));
+
+      // Fallback: no info/refs (or it listed nothing) → probe known ref paths
+      // (git-dumper's list) so a repo without a listing is still browseable.
+      if (branches.size === 0 && tags.size === 0) {
+        try {
+          for (const r of await bootstrapRefs(fetcher)) {
+            if (r.name.startsWith("refs/heads/")) branches.add(r.name.slice("refs/heads/".length));
+            else if (r.name.startsWith("refs/tags/")) tags.add(r.name.slice("refs/tags/".length));
+          }
+        } catch {
+          /* probing is best-effort */
+        }
+      }
       return {
         branches: [...branches].sort(),
         tags: [...tags].sort(),

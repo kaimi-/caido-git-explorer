@@ -61,6 +61,59 @@ export async function discoverRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
   return [...byName].map(([name, oid]) => ({ name, oid }));
 }
 
+/**
+ * Common ref paths to probe when nothing is published (no `info/refs`, no
+ * directory listing) — adapted from git-dumper's known-path list. HEAD is read
+ * first to learn the actual default branch, which is added to the probe set.
+ */
+const CANDIDATE_REFS = [
+  "refs/heads/main",
+  "refs/heads/master",
+  "refs/heads/develop",
+  "refs/heads/trunk",
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+];
+
+/**
+ * Discover refs on a server with no listing and no `info/refs`: read HEAD to
+ * learn the default branch, merge any `packed-refs`, then probe a known path
+ * list. Missing paths (404) are skipped, never fatal — a partial repository
+ * still yields whatever refs are reachable (owner's hard rule).
+ */
+export async function bootstrapRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
+  const found = new Map<string, string>();
+  const toProbe = new Set(CANDIDATE_REFS);
+
+  const head = await fetchText(fetcher, ".git/HEAD");
+  if (head) {
+    const m = /^ref:\s+(\S+)/.exec(head.trim());
+    if (m) toProbe.add(m[1]!);
+  }
+
+  const packed = await fetchText(fetcher, ".git/packed-refs");
+  if (packed) for (const r of parsePackedRefs(packed)) found.set(r.name, r.oid);
+
+  for (const ref of toProbe) {
+    const txt = await fetchText(fetcher, `.git/${ref}`);
+    if (!txt) continue;
+    const t = txt.trim();
+    if (/^[0-9a-f]{40,64}$/.test(t)) {
+      found.set(ref, t);
+      continue;
+    }
+    const sym = /^ref:\s+(\S+)/.exec(t);
+    if (sym) {
+      const target = await fetchText(fetcher, `.git/${sym[1]}`);
+      if (target && /^[0-9a-f]{40,64}$/.test(target.trim())) {
+        found.set(sym[1]!, target.trim());
+      }
+    }
+  }
+  return [...found].map(([name, oid]) => ({ name, oid }));
+}
+
 /** Pack base names published in `objects/info/packs`. */
 export async function discoverPacks(fetcher: GitFetcher): Promise<string[]> {
   const text = await fetchText(fetcher, ".git/objects/info/packs");
