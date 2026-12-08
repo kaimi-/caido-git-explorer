@@ -396,6 +396,25 @@ describe("repo store", () => {
     expect(res.truncated).toBe(true);
   });
 
+  it("exposes a loading flag while metadata/history load, cleared when done", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    expect(store.metadataLoading.value).toBe(false);
+    const mp = store.loadMetadata();
+    expect(store.metadataLoading.value).toBe(true); // set synchronously, before awaits
+    await mp;
+    expect(store.metadataLoading.value).toBe(false);
+    expect(store.metadata.value.length).toBeGreaterThan(0);
+
+    const hp = store.loadHistory();
+    expect(store.historyLoading.value).toBe(true);
+    await hp;
+    expect(store.historyLoading.value).toBe(false);
+  });
+
   it("mines the reflog and labels recovered oids live vs historical", async () => {
     const { engine } = fakeEngine();
     const { backend } = fakeBackend(engine);

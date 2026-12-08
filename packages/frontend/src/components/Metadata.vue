@@ -33,6 +33,7 @@ watch(
 const current = computed(() =>
   props.store.metadata.value.find((m) => m.path === selected.value) ?? null,
 );
+const loading = computed(() => props.store.metadataLoading.value);
 </script>
 
 <template>
@@ -50,6 +51,9 @@ const current = computed(() =>
       >
         <i class="fas fa-file-lines w-4 text-center" style="opacity: 0.7" />
         <span class="truncate">{{ m.label }}</span>
+      </div>
+      <div v-if="loading && store.metadata.value.length === 0" class="px-3 py-2 text-xs" style="opacity: 0.6">
+        <i class="fas fa-spinner fa-spin" /> Loading…
       </div>
     </div>
 
@@ -71,7 +75,10 @@ const current = computed(() =>
       </div>
 
       <div class="flex-1 min-h-0 overflow-auto">
-        <div v-if="!current" class="p-4 text-sm" style="opacity: 0.6">No file selected.</div>
+        <div v-if="loading && !current" class="p-4 text-sm" style="opacity: 0.6">
+          <i class="fas fa-spinner fa-spin" /> Loading metadata…
+        </div>
+        <div v-else-if="!current" class="p-4 text-sm" style="opacity: 0.6">No file selected.</div>
         <div
           v-else-if="current.status === 'unavailable'"
           class="p-4 text-sm"

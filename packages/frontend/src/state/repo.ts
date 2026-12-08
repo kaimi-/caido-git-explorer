@@ -165,6 +165,11 @@ export function createRepoStore(backend: RepoBackend) {
   /** Reflog entries (newest-first) and the distinct commits they recover. */
   const reflog = ref<ReflogRow[]>([]);
   const recovered = ref<RecoveredOid[]>([]);
+  /** In-flight flags, so views show "loading" rather than a premature empty
+   * state (and don't double-load) while a lazy fetch is still running. */
+  const metadataLoading = ref(false);
+  const historyLoading = ref(false);
+  const reflogLoading = ref(false);
 
   const HISTORY_PAGE = 50;
   const FILE_HISTORY_DEPTH = 50;
@@ -316,6 +321,9 @@ export function createRepoStore(backend: RepoBackend) {
     authTemplate.value = undefined;
     reflog.value = [];
     recovered.value = [];
+    metadataLoading.value = false;
+    historyLoading.value = false;
+    reflogLoading.value = false;
     connection.value = { status: "disconnected" };
   }
 
@@ -417,12 +425,17 @@ export function createRepoStore(backend: RepoBackend) {
 
   /** Load the first page of commit history for the current ref (lazy). */
   async function loadHistory(): Promise<void> {
-    if (!engine || !currentRef.value) return;
+    if (!engine || !currentRef.value || historyLoading.value) return;
     historyDepth = HISTORY_PAGE;
     activeContext = null;
-    const commits = await engine.log(currentRef.value, historyDepth);
-    history.value = commits;
-    historyDone.value = commits.length < historyDepth;
+    historyLoading.value = true;
+    try {
+      const commits = await engine.log(currentRef.value, historyDepth);
+      history.value = commits;
+      historyDone.value = commits.length < historyDepth;
+    } finally {
+      historyLoading.value = false;
+    }
   }
 
   /** Extend the history by another page (re-walks from the ref, cached). */
@@ -443,34 +456,40 @@ export function createRepoStore(backend: RepoBackend) {
    * never computes full-graph reachability.
    */
   async function loadReflog(): Promise<void> {
-    if (!engine) return;
+    if (!engine || reflogLoading.value) return;
+    const e = engine;
     activeContext = null;
-    const paths = ["logs/HEAD", ...refs.value.branches.map((b) => `logs/refs/heads/${b}`)];
-    const all: ReflogRow[] = [];
-    for (const p of paths) {
-      try {
-        for (const e of await engine.readReflog(p)) all.push({ ...e, source: p });
-      } catch {
-        /* a missing/unreadable log is skipped — partial repos stay useful */
+    reflogLoading.value = true;
+    try {
+      const paths = ["logs/HEAD", ...refs.value.branches.map((b) => `logs/refs/heads/${b}`)];
+      const all: ReflogRow[] = [];
+      for (const p of paths) {
+        try {
+          for (const entry of await e.readReflog(p)) all.push({ ...entry, source: p });
+        } catch {
+          /* a missing/unreadable log is skipped — partial repos stay useful */
+        }
       }
-    }
-    // Live tips: the current HEAD oid plus every resolvable branch/tag tip.
-    const tips = new Set<string>();
-    if (repo.value?.headOid) tips.add(repo.value.headOid);
-    const refNames = [
-      ...refs.value.branches.map((b) => `refs/heads/${b}`),
-      ...refs.value.tags.map((t) => `refs/tags/${t}`),
-    ];
-    for (const name of refNames) {
-      try {
-        tips.add(await engine.resolveRef(name));
-      } catch {
-        /* unresolvable ref — skip */
+      // Live tips: the current HEAD oid plus every resolvable branch/tag tip.
+      const tips = new Set<string>();
+      if (repo.value?.headOid) tips.add(repo.value.headOid);
+      const refNames = [
+        ...refs.value.branches.map((b) => `refs/heads/${b}`),
+        ...refs.value.tags.map((t) => `refs/tags/${t}`),
+      ];
+      for (const name of refNames) {
+        try {
+          tips.add(await e.resolveRef(name));
+        } catch {
+          /* unresolvable ref — skip */
+        }
       }
+      const ascending = [...all].sort((a, b) => a.timestamp - b.timestamp);
+      recovered.value = collectRecovered(ascending, tips);
+      reflog.value = [...all].sort((a, b) => b.timestamp - a.timestamp); // newest-first
+    } finally {
+      reflogLoading.value = false;
     }
-    const ascending = [...all].sort((a, b) => a.timestamp - b.timestamp);
-    recovered.value = collectRecovered(ascending, tips);
-    reflog.value = [...all].sort((a, b) => b.timestamp - a.timestamp); // newest-first
   }
 
   /** Load the revision history for one path (the commits that touched it). */
@@ -519,30 +538,38 @@ export function createRepoStore(backend: RepoBackend) {
 
   /** Fetch and decode the raw git metadata files (spec §7). */
   async function loadMetadata(): Promise<void> {
-    if (!engine) return;
+    if (!engine || metadataLoading.value) return;
+    const e = engine;
     activeContext = null;
-    const out: MetadataEntry[] = [];
-    for (const def of METADATA_FILES) {
-      const r = await engine.readGitFile(def.path);
-      if (!r.bytes) {
-        out.push({ path: def.path, label: def.label, status: "unavailable", binary: false });
-        continue;
-      }
-      const binary = def.binary ?? isBinary(r.bytes);
-      const text = binary ? undefined : decodeText(r.bytes);
-      const configSections =
-        def.path === ".git/config" && text !== undefined ? parseGitConfig(text) : undefined;
-      out.push({
-        path: def.path,
-        label: def.label,
-        status: "available",
-        binary,
-        text,
-        bytes: r.bytes,
-        config: configSections,
-      });
+    metadataLoading.value = true;
+    try {
+      // Fetch the metadata files concurrently (order preserved) so the view
+      // fills in roughly one round-trip instead of ~seven sequential ones.
+      const out = await Promise.all(
+        METADATA_FILES.map(async (def): Promise<MetadataEntry> => {
+          const r = await e.readGitFile(def.path);
+          if (!r.bytes) {
+            return { path: def.path, label: def.label, status: "unavailable", binary: false };
+          }
+          const binary = def.binary ?? isBinary(r.bytes);
+          const text = binary ? undefined : decodeText(r.bytes);
+          const configSections =
+            def.path === ".git/config" && text !== undefined ? parseGitConfig(text) : undefined;
+          return {
+            path: def.path,
+            label: def.label,
+            status: "available",
+            binary,
+            text,
+            bytes: r.bytes,
+            config: configSections,
+          };
+        }),
+      );
+      metadata.value = out;
+    } finally {
+      metadataLoading.value = false;
     }
-    metadata.value = out;
   }
 
   /** Walk the whole current-revision tree, listing every blob (no blob fetch). */
@@ -605,6 +632,9 @@ export function createRepoStore(backend: RepoBackend) {
     authTemplate,
     reflog,
     recovered,
+    metadataLoading,
+    historyLoading,
+    reflogLoading,
     // actions
     connect,
     disconnect,

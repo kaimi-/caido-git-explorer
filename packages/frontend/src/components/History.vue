@@ -124,7 +124,14 @@ function rowClass(entry: ReflogRow): string {
         <span v-if="store.historyDone.value && commits.length > 0" class="text-xs" style="opacity: 0.5">
           End of history ({{ commits.length }} commits).
         </span>
-        <span v-if="commits.length === 0" class="text-xs" style="opacity: 0.6">
+        <span v-if="store.historyLoading.value && commits.length === 0" class="text-xs" style="opacity: 0.6">
+          <i class="fas fa-spinner fa-spin" /> Loading history…
+        </span>
+        <span
+          v-else-if="commits.length === 0"
+          class="text-xs"
+          style="opacity: 0.6"
+        >
           No commit history available.
         </span>
       </div>
@@ -170,7 +177,10 @@ function rowClass(entry: ReflogRow): string {
           <span style="opacity: 0.5">{{ entry.source }}</span>
         </div>
       </div>
-      <span v-if="reflog.length === 0" class="text-xs px-1" style="opacity: 0.6">
+      <span v-if="store.reflogLoading.value && reflog.length === 0" class="text-xs px-1" style="opacity: 0.6">
+        <i class="fas fa-spinner fa-spin" /> Loading reflog…
+      </span>
+      <span v-else-if="reflog.length === 0" class="text-xs px-1" style="opacity: 0.6">
         No reflog available (the server may not expose <code>logs/</code>).
       </span>
     </div>
