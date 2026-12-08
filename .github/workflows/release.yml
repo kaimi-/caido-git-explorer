@@ -1,72 +1,177 @@
-name: 🚀 Release
+name: Release
+
+# Manually triggered. Verifies and builds the plugin from `main`, then creates
+# (or refreshes) a DRAFT GitHub release with the package and a generated
+# description. Nothing is public until you press "Publish release" on the
+# draft. The version comes from `caido.config.ts`.
 
 on:
   workflow_dispatch:
+    inputs:
+      highlights:
+        description: 'Optional summary placed at the top of the release notes'
+        required: false
+        type: string
+      prerelease:
+        description: 'Mark the release as a pre-release'
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
 
 jobs:
   release:
-    name: Release
+    name: Build and draft release
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
 
     steps:
-      - name: Verify main branch
+      - name: Require the main branch
+        if: github.ref_name != 'main'
         run: |
-          if [[ "${{ github.ref_name }}" != "main" ]]; then
-            echo "Release can only be done on the main branch."
-            exit 1
-          fi
+          echo "::error::Releases are built from main only (got '${GITHUB_REF_NAME}')."
+          exit 1
 
-      - name: Checkout project
+      - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          # Full history and tags: the notes list changes since the last release.
+          fetch-depth: 0
 
       - name: Setup mise
         uses: jdx/mise-action@v2
 
       - name: Install dependencies
-        run: pnpm install
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      # Check only: `pnpm lint` runs with --fix, which would let the released
+      # package differ from the tagged commit.
+      - name: Lint
+        run: pnpm exec eslint ./packages/*/src
+
+      - name: Knip
+        run: pnpm knip
+
+      - name: Test
+        run: pnpm test
 
       - name: Build package
         run: pnpm build
 
-      - name: Sign package
-        working-directory: dist
-        run: |
-          if [[ -z "${{ secrets.PRIVATE_KEY }}" ]]; then
-            echo "Set an ed25519 key as PRIVATE_KEY in GitHub Action secret to sign."
-          else
-            echo "${{ secrets.PRIVATE_KEY }}" > private_key.pem
-            openssl pkeyutl -sign -inkey private_key.pem -out plugin_package.zip.sig -rawin -in plugin_package.zip
-            rm private_key.pem
-          fi
-
-      - name: Check version
+      - name: Resolve version
         id: meta
-        working-directory: dist
-        run: |
-          VERSION=$(unzip -p plugin_package.zip manifest.json | jq -r .version)
-          echo "version=${VERSION}" >> $GITHUB_OUTPUT
-
-      - name: Read changelog
         env:
-          VERSION: ${{ steps.meta.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          awk -v heading="## [${VERSION}]" '
-            index($0, heading) == 1 { found = 1; next }
-            found && /^## \[/ { exit }
-            found { print }
-          ' CHANGELOG.md > release-notes.md
-          if ! grep -q '[^[:space:]]' release-notes.md; then
-            echo "CHANGELOG.md has no entry for ${VERSION}."
+          version=$(unzip -p dist/plugin_package.zip manifest.json | jq -r .version)
+          if [[ ! $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Unexpected version '${version}' in manifest.json."
             exit 1
           fi
+          # Only published releases are returned by tag; drafts are not.
+          if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${version}" >/dev/null 2>&1; then
+            echo "::error::Release ${version} is already published. Bump 'version' in caido.config.ts first."
+            exit 1
+          fi
+          if tag_sha=$(git rev-parse -q --verify "refs/tags/${version}^{commit}"); then
+            if [[ $tag_sha != "$GITHUB_SHA" ]]; then
+              echo "::error::Tag ${version} already points at ${tag_sha}, not at ${GITHUB_SHA}."
+              exit 1
+            fi
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
 
-      - name: Create release
-        uses: caido/action-release@v1
-        with:
-          tag: ${{ steps.meta.outputs.version }}
-          commit: ${{ github.sha }}
-          bodyFile: release-notes.md
-          artifacts: 'dist/plugin_package.zip,dist/plugin_package.zip.sig'
-          immutableCreate: true
+      - name: Sign package
+        id: sign
+        env:
+          PRIVATE_KEY: ${{ secrets.PRIVATE_KEY }}
+        run: |
+          if [[ -z $PRIVATE_KEY ]]; then
+            echo "::warning::PRIVATE_KEY secret is not set; the package is unsigned. The Caido plugin store requires a signed package."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/private_key.pem"
+          pub="$RUNNER_TEMP/public_key.pem"
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$PRIVATE_KEY" > "$key"
+          openssl pkeyutl -sign -inkey "$key" -rawin \
+            -in dist/plugin_package.zip -out dist/plugin_package.zip.sig
+          # Prove the signature verifies before attaching it.
+          openssl pkey -in "$key" -pubout -out "$pub"
+          openssl pkeyutl -verify -pubin -inkey "$pub" -rawin \
+            -in dist/plugin_package.zip -sigfile dist/plugin_package.zip.sig
+          echo "public_key=$(grep -v -- '-----' "$pub" | tr -d '\n')" >> "$GITHUB_OUTPUT"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Generate release notes
+        env:
+          HIGHLIGHTS: ${{ inputs.highlights }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+        run: |
+          sig=""
+          if [[ $SIGNED == true ]]; then sig=dist/plugin_package.zip.sig; fi
+          .github/scripts/release-notes.sh "$VERSION" dist/plugin_package.zip $sig > "$RUNNER_TEMP/release-notes.md"
+
+      - name: Create draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          # Re-running replaces this version's earlier draft instead of
+          # piling up duplicates.
+          gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
+            --jq ".[] | select(.draft and .tag_name == \"${VERSION}\") | .id" |
+            while read -r id; do
+              echo "Removing previous draft ${id}"
+              gh api -X DELETE "repos/${GITHUB_REPOSITORY}/releases/${id}"
+            done
+
+          assets=(dist/plugin_package.zip)
+          if [[ $SIGNED == true ]]; then assets+=(dist/plugin_package.zip.sig); fi
+          flags=(--draft --target "$GITHUB_SHA" --title "Git Explorer ${VERSION}"
+            --notes-file "$RUNNER_TEMP/release-notes.md")
+          if [[ $PRERELEASE == true ]]; then flags+=(--prerelease); fi
+
+          url=$(gh release create "$VERSION" "${assets[@]}" "${flags[@]}" --repo "$GITHUB_REPOSITORY")
+          echo "url=${url}" >> "$GITHUB_OUTPUT"
+
+      - name: Summary
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          URL: ${{ steps.draft.outputs.url }}
+          SIGNED: ${{ steps.sign.outputs.signed }}
+          PUBLIC_KEY: ${{ steps.sign.outputs.public_key }}
+        run: |
+          {
+            echo "## Draft release ${VERSION}"
+            echo
+            echo "Review and publish it here: ${URL}"
+            echo
+            if [[ $SIGNED == true ]]; then
+              echo "Signed. Public key (for the Caido store's \`public_key\`): \`${PUBLIC_KEY}\`"
+            else
+              echo "> [!WARNING]"
+              echo "> Unsigned: set the \`PRIVATE_KEY\` secret before publishing to the Caido store."
+            fi
+            echo
+            echo "---"
+            echo
+            cat "$RUNNER_TEMP/release-notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
