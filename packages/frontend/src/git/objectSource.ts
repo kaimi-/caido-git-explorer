@@ -335,5 +335,3 @@ export function createObjectSource(
 
   return { readObject, readPacked, mountInto, reset };
 }
-
-export { TYPE_NAME_BY_NUM };

@@ -56,7 +56,7 @@ async function fetchText(
 }
 
 /** All refs known from `info/refs` + `packed-refs` (deduped, info wins). */
-export async function discoverRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
+async function discoverRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
   const byName = new Map<string, string>();
   const packed = await fetchText(fetcher, ".git/packed-refs");
   if (packed)
@@ -120,7 +120,7 @@ export async function bootstrapRefs(fetcher: GitFetcher): Promise<RefEntry[]> {
 }
 
 /** Pack base names published in `objects/info/packs`. */
-export async function discoverPacks(fetcher: GitFetcher): Promise<string[]> {
+async function discoverPacks(fetcher: GitFetcher): Promise<string[]> {
   const text = await fetchText(fetcher, ".git/objects/info/packs");
   return text ? parseInfoPacks(text) : [];
 }

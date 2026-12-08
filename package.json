@@ -2,6 +2,9 @@
   "name": "git-explorer",
   "version": "0.0.0",
   "private": true,
+  "browserslist": [
+    "chrome >= 120"
+  ],
   "scripts": {
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint ./packages/**/src --fix",
@@ -20,7 +23,6 @@
     "@caido/tokens": "0.1.0",
     "@tailwindcss/vite": "4.3.3",
     "@vitejs/plugin-vue": "5.2.1",
-    "@vue/test-utils": "2.4.6",
     "eslint": "9.29.0",
     "happy-dom": "15.11.7",
     "knip": "5.70.2",
