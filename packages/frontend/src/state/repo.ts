@@ -86,6 +86,8 @@ export type LogRow = FetchLog & {
 type ActionContext = { oid: string; objectType: "blob" | "tree" | "commit"; logicalPath: string };
 
 const MAX_LOG_ROWS = 1000;
+/** Default cap on total uncompressed bytes in a single export (spec §9). */
+const MAX_EXPORT_BYTES = 512 * 1024 * 1024;
 
 /** A decoded raw-metadata file for the metadata viewer (spec §7). */
 export type MetadataEntry = {
@@ -504,20 +506,31 @@ export function createRepoStore(backend: RepoBackend) {
   /** Fetch the given files and build a ZIP; unavailable objects are skipped. */
   async function buildExportZip(
     files: { path: string; oid: string }[],
-  ): Promise<{ zip: Uint8Array; included: number; skipped: string[] }> {
-    if (!engine) return { zip: await createZip([]), included: 0, skipped: [] };
+    opts: { maxBytes?: number } = {},
+  ): Promise<{ zip: Uint8Array; included: number; skipped: string[]; truncated: boolean }> {
+    if (!engine) return { zip: await createZip([]), included: 0, skipped: [], truncated: false };
+    const maxBytes = opts.maxBytes ?? MAX_EXPORT_BYTES;
     const entries: ZipEntry[] = [];
     const skipped: string[] = [];
+    let total = 0;
+    let truncated = false;
     for (const f of files) {
       try {
         const bytes = await engine.readBlob(f.oid);
+        // Bound total uncompressed output (spec §9: resource exhaustion); stop
+        // cleanly and flag truncation rather than exhausting memory.
+        if (total + bytes.length > maxBytes) {
+          truncated = true;
+          break;
+        }
+        total += bytes.length;
         entries.push({ path: sanitizeZipPath(f.path), bytes });
       } catch {
         skipped.push(f.path);
       }
     }
     const zip = await createZip(entries);
-    return { zip, included: entries.length, skipped };
+    return { zip, included: entries.length, skipped, truncated };
   }
 
   async function clearCache(): Promise<void> {

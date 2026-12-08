@@ -371,6 +371,24 @@ describe("repo store", () => {
     expect(store.fileHistoryPath.value).toBeNull();
   });
 
+  it("caps an export by total bytes and marks it truncated", async () => {
+    const { engine } = fakeEngine();
+    const { backend } = fakeBackend(engine);
+    const store = createRepoStore(backend);
+    await store.connect("https://host.test/.git/");
+
+    // bread = "# readme\n" (9 bytes), bindex = "export const x = 1;\n" (20 bytes).
+    const res = await store.buildExportZip(
+      [
+        { path: "README.md", oid: "bread" },
+        { path: "src/index.ts", oid: "bindex" },
+      ],
+      { maxBytes: 10 },
+    );
+    expect(res.included).toBe(1); // only the first blob fits under 10 bytes
+    expect(res.truncated).toBe(true);
+  });
+
   it("reports a SHA-256 repository as unsupported without crashing", async () => {
     const { engine } = fakeEngine();
     const sha256Engine: StoreEngine = {

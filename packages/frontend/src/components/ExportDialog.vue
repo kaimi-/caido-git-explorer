@@ -71,6 +71,7 @@ async function confirmExport(): Promise<void> {
   try {
     const built = await store.buildExportZip(files.value);
     triggerDownload(built.zip);
+    if (built.truncated) truncated.value = true; // hit the byte cap while zipping
     result.value = { included: built.included, skipped: built.skipped };
     phase.value = "done";
   } catch (e) {
