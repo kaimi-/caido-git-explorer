@@ -11,7 +11,8 @@
     "watch": "pnpm build:shared && caido-dev watch",
     "test": "vitest run",
     "test:watch": "vitest",
-    "validate": "pnpm typecheck && pnpm test"
+    "validate": "pnpm typecheck && pnpm test",
+    "fixtures:serve": "tsx test/fixtures/serve.ts"
   },
   "devDependencies": {
     "@caido-community/dev": "0.1.7",
