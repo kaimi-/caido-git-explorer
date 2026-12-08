@@ -12,6 +12,7 @@ import { RequestSpec } from "caido:utils";
 import type { SDK } from "caido:plugin";
 import type { AuthTemplate, FetchResult } from "shared";
 
+import { type AuthContext, sameOrigin, stripIfCrossOrigin } from "./auth";
 import { bytesToB64 } from "./util/bytes";
 
 /** A single outbound request. By contract a `RawSend` NEVER follows redirects. */
@@ -40,6 +41,7 @@ export type TransportCfg = {
 
 export type FetchOptions = {
   range?: [number, number];
+  auth?: AuthContext;
 };
 
 /** The transport's result for one `.git`-relative path. */
@@ -73,22 +75,100 @@ export function resolveUrl(baseUrl: string, path: string): string {
 const isContentStatus = (status: number): boolean =>
   status === 200 || status === 206;
 
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Case-insensitive lookup of the first value of a header. */
+function header(headers: Record<string, string[]>, name: string): string | undefined {
+  const lower = name.toLowerCase();
+  for (const k of Object.keys(headers)) {
+    if (k.toLowerCase() === lower) return headers[k]?.[0];
+  }
+  return undefined;
+}
+
+/** Case-insensitive ASCII prefix match on raw bytes (no TextDecoder needed). */
+function startsWithAsciiCI(bytes: Uint8Array, start: number, needle: string): boolean {
+  for (let j = 0; j < needle.length; j++) {
+    const b = bytes[start + j];
+    if (b === undefined) return false;
+    const lower = b >= 0x41 && b <= 0x5a ? b + 0x20 : b;
+    if (lower !== needle.charCodeAt(j)) return false;
+  }
+  return true;
+}
+
+/**
+ * A git file never legitimately comes back as HTML. A `text/html` content-type
+ * or a body that opens with an HTML marker means an error page / SPA catch-all,
+ * not an object. (Raw git bytes start with zlib 0x78, `PACK`, `0xff`, or ASCII
+ * like `ref:`/`[core]`/hex — never `<`.)
+ */
+function looksLikeHtml(headers: Record<string, string[]>, bytes: Uint8Array): boolean {
+  const ctype = header(headers, "content-type") ?? "";
+  if (/text\/html/i.test(ctype)) return true;
+  let i = 0;
+  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) i++;
+  if (bytes[i] !== 0x3c) return false; // not '<'
+  return (
+    startsWithAsciiCI(bytes, i, "<!doctype html") ||
+    startsWithAsciiCI(bytes, i, "<html") ||
+    startsWithAsciiCI(bytes, i, "<head") ||
+    startsWithAsciiCI(bytes, i, "<body")
+  );
+}
+
+function resolveLocation(loc: string, base: string): string | null {
+  try {
+    return new URL(loc, base).toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Build a transport bound to a `RawSend` and config. */
 export function createTransport(send: RawSend, _cfg: TransportCfg) {
+  function notAnObject(res: RawResponse): FetchOutcome {
+    return {
+      bytes: null,
+      status: res.status,
+      headers: res.headers,
+      byteLength: 0,
+      fromRange: false,
+      notAnObject: true,
+    };
+  }
+
+  async function sendOnce(url: string, opts: FetchOptions): Promise<RawResponse> {
+    // Auth headers are applied ONLY when the target is same-origin with the
+    // auth context — they are stripped on any cross-origin hop.
+    const headers: Record<string, string> = { ...stripIfCrossOrigin(opts.auth, url) };
+    if (opts.range) headers["Range"] = `bytes=${opts.range[0]}-${opts.range[1]}`;
+    return send({ url, method: "GET", headers });
+  }
+
   async function fetchPath(
     baseUrl: string,
     path: string,
     opts: FetchOptions = {},
   ): Promise<FetchOutcome> {
     const url = resolveUrl(baseUrl, path);
-    const headers: Record<string, string> = {};
-    if (opts.range) {
-      headers["Range"] = `bytes=${opts.range[0]}-${opts.range[1]}`;
+    let res = await sendOnce(url, opts);
+
+    // Redirects are never auto-followed by the sender. We follow at most one,
+    // and only when it stays on the same origin; a cross-origin redirect is not
+    // followed (and auth would be stripped anyway).
+    if (REDIRECT_STATUSES.has(res.status)) {
+      const loc = header(res.headers, "location");
+      const target = loc ? resolveLocation(loc, url) : null;
+      if (!target || !sameOrigin(url, target)) return notAnObject(res);
+      res = await sendOnce(target, opts);
+      if (REDIRECT_STATUSES.has(res.status)) return notAnObject(res);
     }
 
-    const res = await send({ url, method: "GET", headers });
-    const fromRange = res.status === 206;
     const content = isContentStatus(res.status);
+    if (content && looksLikeHtml(res.headers, res.bytes)) return notAnObject(res);
+
+    const fromRange = res.status === 206;
     return {
       bytes: content && res.bytes.length > 0 ? res.bytes : null,
       status: res.status,

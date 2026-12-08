@@ -31,6 +31,8 @@ export type ServerOpts = {
   corrupt?: (path: string) => boolean;
   /** Redirect (302) requests whose path starts with this prefix to the other origin. */
   redirectCrossOrigin?: string;
+  /** Return a 302 Location (absolute or relative) for a path, or null for none. */
+  locationFor?: (urlPath: string) => string | null;
   /** Fixed listen port (default 0 = ephemeral). Used by the dev serve helper. */
   port?: number;
 };
@@ -48,6 +50,8 @@ export type FixtureServer = {
   /** A second origin (different port); present when `redirectCrossOrigin` is set. */
   otherOriginUrl?: string;
   requests: () => RequestRecord[];
+  /** Requests received by the second (cross-origin) server. */
+  otherRequests: () => RequestRecord[];
   reset: () => void;
   stop: () => Promise<void>;
 };
@@ -70,6 +74,7 @@ function listen(server: Server, port = 0): Promise<number> {
 
 export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
   const records: RequestRecord[] = [];
+  const otherRecords: RequestRecord[] = [];
 
   // Optional second origin (same root) used as a cross-origin redirect target.
   let other: Server | undefined;
@@ -93,9 +98,9 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
       status: 0,
       authorization: req.headers["authorization"] as string | undefined,
     };
-    // Only the main origin records; the other-origin server is observed via its
-    // own closure if a test needs it (kept separate to avoid cross-talk).
-    if (isMain) records.push(rec);
+    // Main and other-origin requests are recorded separately so a test can
+    // assert, e.g., that no auth header leaked to the cross-origin target.
+    (isMain ? records : otherRecords).push(rec);
 
     const finish = (status: number, headers: Record<string, string>, body?: Buffer) => {
       rec.status = status;
@@ -108,6 +113,15 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
       const got = req.headers[opts.auth.header.toLowerCase()];
       if (got !== opts.auth.value) {
         finish(401, { "content-type": "text/plain" }, Buffer.from("unauthorized"));
+        return;
+      }
+    }
+
+    // Arbitrary redirect (same-origin relative, or any absolute Location)
+    if (isMain && opts.locationFor) {
+      const loc = opts.locationFor(urlPath);
+      if (loc) {
+        finish(302, { location: loc });
         return;
       }
     }
@@ -186,8 +200,10 @@ export async function startServer(opts: ServerOpts): Promise<FixtureServer> {
     url,
     otherOriginUrl,
     requests: () => records.slice(),
+    otherRequests: () => otherRecords.slice(),
     reset: () => {
       records.length = 0;
+      otherRecords.length = 0;
     },
     stop: () =>
       Promise.all(
