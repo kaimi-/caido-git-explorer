@@ -9,10 +9,11 @@ pnpm test       # headless test suite
 pnpm typecheck  # strict TypeScript across all packages
 ```
 
-> **Note:** if the test or build run fails with every suite erroring at once
-> and `Unknown system error -122` (a `/tmp` quota limit under test
-> parallelism), re-run with a disk-backed temp dir:
-> `TMPDIR="$PWD/.tmptest" pnpm test`.
+> **Note:** tests create their fixture repositories under a single per-run
+> temp directory that is deleted when the run finishes, so nothing accumulates
+> in `/tmp`. If a run is killed mid-way and `/tmp` is small or quota-limited
+> (`Unknown system error -122`), remove leftover `gix-run-*` directories, or
+> point `TMPDIR` at a disk-backed directory.
 
 ## Install
 

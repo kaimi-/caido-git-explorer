@@ -23,5 +23,8 @@ export default defineConfig({
     environment: "node",
     include: ["test/**/*.test.ts"],
     testTimeout: 30_000,
+    // Fixture repos go under one per-run temp dir that teardown deletes.
+    globalSetup: ["test/setup/tmpRoot.global.ts"],
+    setupFiles: ["test/setup/tmpRoot.ts"],
   },
 });

@@ -5,9 +5,10 @@
  *
  *   pnpm fixtures:serve
  *
- * Set GIX_FIXTURE_DIR to reuse/inspect a directory; otherwise a temp dir is used.
+ * Set GIX_FIXTURE_DIR to reuse/inspect a directory; otherwise a temp dir is used
+ * and removed again on Ctrl+C.
  */
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -15,6 +16,7 @@ import { FIXTURE_NAMES, generateFixtures } from "./generate";
 import { startServer } from "./server";
 
 async function main() {
+  const ownDir = process.env.GIX_FIXTURE_DIR === undefined;
   const root = process.env.GIX_FIXTURE_DIR ?? mkdtempSync(join(tmpdir(), "gix-serve-"));
   process.stdout.write(`Generating fixtures in ${root} ...\n`);
   await generateFixtures(root);
@@ -27,7 +29,10 @@ async function main() {
   }
   process.stdout.write(`\nPress Ctrl+C to stop.\n`);
   const shutdown = () => {
-    void server.stop().then(() => process.exit(0));
+    void server.stop().then(() => {
+      if (ownDir) rmSync(root, { recursive: true, force: true });
+      process.exit(0);
+    });
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
